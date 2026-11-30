@@ -208,6 +208,29 @@ export function recomendar(e: Estado): Recomendacion[] {
   else
     out.push({ id: 'piso', nivel: 'media', area: 'Vivienda', titulo: 'Con el ritmo actual no llegas a la entrada en 12 años', texto: `Necesitas ${eur(pp.necesario)}. Guarda los ingresos extra para el piso o baja el precio objetivo.` })
 
+  // 16b. Tasa de esfuerzo de la hipoteca objetivo
+  if (pp.esfuerzoConVariable > 0.35)
+    out.push({
+      id: 'esfuerzo',
+      nivel: 'alta',
+      area: 'Vivienda',
+      titulo: `La hipoteca objetivo se come el ${Math.round(pp.esfuerzoConVariable * 100)} % de tus ingresos`,
+      texto: `Con tus préstamos, pasa del 30-35 % que suelen aprobar los bancos (${Math.round(pp.esfuerzoNomina * 100)} % si solo cuentan la nómina). Con tus ingresos, la hipoteca máxima ronda los ${eur(pp.capitalMax35)}: sube la entrada, cancela otros préstamos o baja el precio.`,
+    })
+  else if (pp.esfuerzoConVariable > 0.3)
+    out.push({ id: 'esfuerzo', nivel: 'media', area: 'Vivienda', titulo: `Tasa de esfuerzo al límite: ${Math.round(pp.esfuerzoConVariable * 100)} %`, texto: `Entra en el 35 % pero no en el 30 % que piden algunos bancos. Solo con la nómina sería un ${Math.round(pp.esfuerzoNomina * 100)} %.` })
+
+  // 16c. Efectivo negativo en la previsión
+  const sinCaja = flujo(e, mesesHorizonte(e)).find((m) => m.efectivo < 0)
+  if (sinCaja)
+    out.push({
+      id: 'sin-caja',
+      nivel: 'alta',
+      area: 'Liquidez',
+      titulo: `Te quedas sin efectivo en ${etiquetaMesLarga(sinCaja.ym)}`,
+      texto: 'A este ritmo, tus aportaciones y gastos superan lo que ingresas y la cuenta acaba en negativo. Reduce aportaciones o gastos antes de esa fecha.',
+    })
+
   // 17. Tendencia: gastos que crecen más rápido que el sueldo
   const anosF = porAnos(flujo(e, mesesHorizonte(e))).filter((x) => x.meses === 12)
   if (anosF.length >= 2) {

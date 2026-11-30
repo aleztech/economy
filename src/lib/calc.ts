@@ -490,6 +490,44 @@ export interface PlanPiso {
   cuota: number
   costeMensualPropietario: number
   serie: { ym: string; disponible: number; necesario: number }[]
+  /** Ingreso neto mensual que suele contar el banco: lo mensual permanente. */
+  ingresoNomina: number
+  /** Lo mismo más los ingresos anuales permanentes (variable), sin la devolución del IRPF. */
+  ingresoConVariable: number
+  /** Cuotas de otros préstamos vivos al empezar la previsión. */
+  otrasCuotas: number
+  /** (Cuota hipoteca + otras cuotas) / ingreso. */
+  esfuerzoNomina: number
+  esfuerzoConVariable: number
+  /** Préstamo hipotecario máximo con una tasa de esfuerzo del 30 % y del 35 % (con variable). */
+  capitalMax30: number
+  capitalMax35: number
+}
+
+/** Ingresos que no cuentan para el banco: devoluciones de Hacienda. */
+const NO_COMPUTA = /irpf|hacienda|devoluci/i
+
+/** Tasa de esfuerzo: lo que el banco mira para conceder la hipoteca. */
+export function esfuerzoHipoteca(e: Estado, cuota: number) {
+  const a = e.ajustes
+  const permanentes = e.ingresos.filter((x) => !x.hasta && vigente(x, a.inicio) && !NO_COMPUTA.test(x.nombre))
+  const ingresoNomina = permanentes.filter((x) => x.frecuencia === 'mensual').reduce((s, x) => s + x.importe, 0)
+  const ingresoConVariable = ingresoNomina + permanentes.filter((x) => x.frecuencia === 'anual').reduce((s, x) => s + x.importe, 0) / 12
+  const otrasCuotas = (e.prestamos ?? []).reduce((s, p) => {
+    const c = cuadroPrestamo(p)
+    return c.fin >= a.inicio ? s + c.cuotaInicial : s
+  }, 0)
+  const unidad = cuotaHipoteca(1, a.tipoHipoteca, a.plazoHipoteca)
+  const capitalMax = (tasa: number) => Math.max(0, (ingresoConVariable * tasa - otrasCuotas) / unidad)
+  return {
+    ingresoNomina,
+    ingresoConVariable,
+    otrasCuotas,
+    esfuerzoNomina: ingresoNomina > 0 ? (cuota + otrasCuotas) / ingresoNomina : Infinity,
+    esfuerzoConVariable: ingresoConVariable > 0 ? (cuota + otrasCuotas) / ingresoConVariable : Infinity,
+    capitalMax30: capitalMax(0.3),
+    capitalMax35: capitalMax(0.35),
+  }
 }
 
 export function planPiso(e: Estado): PlanPiso {
@@ -517,6 +555,7 @@ export function planPiso(e: Estado): PlanPiso {
     cuota,
     costeMensualPropietario: cuota + a.gastosPropietarioMes + (a.precioPiso * a.mantenimientoPct) / 100 / 12,
     serie,
+    ...esfuerzoHipoteca(e, cuota),
   }
 }
 

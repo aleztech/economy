@@ -6,6 +6,8 @@ import { eur, eurCorto, etiquetaMes, etiquetaMesLarga } from '../lib/format'
 import { Badge, Card, Field, Legend, NumberInput, Progress, Section, Stat, Toggle, TooltipBox } from '../components/ui'
 import { Cinturon, Pert, Riesgos } from './Escenarios'
 
+const pctEsfuerzo = (x: number) => (Number.isFinite(x) ? `${Math.round(x * 100)} %` : '—')
+
 export default function Futuro() {
   const { estado, set } = useStore()
   const a = estado.ajustes
@@ -122,6 +124,29 @@ export default function Futuro() {
               <dt className="text-muted">Coste total como propietario</dt>
               <dd className="num text-right">{eur(piso.costeMensualPropietario)}/mes</dd>
             </dl>
+            <div className="flex flex-col gap-2 border-t border-line pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="eyebrow">Tasa de esfuerzo</span>
+                <Badge tone={piso.esfuerzoConVariable <= 0.3 ? 'good' : piso.esfuerzoConVariable <= 0.35 ? 'accent' : 'warn'}>
+                  {piso.esfuerzoConVariable <= 0.3 ? 'Dentro de lo habitual' : piso.esfuerzoConVariable <= 0.35 ? 'Al límite' : 'Por encima de lo que suelen aprobar'}
+                </Badge>
+              </div>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
+                <dt className="text-muted">Solo nómina ({eur(piso.ingresoNomina)}/mes)</dt>
+                <dd className="num text-right">{pctEsfuerzo(piso.esfuerzoNomina)}</dd>
+                <dt className="text-muted">Con variable ({eur(piso.ingresoConVariable)}/mes)</dt>
+                <dd className="num text-right">{pctEsfuerzo(piso.esfuerzoConVariable)}</dd>
+                <dt className="text-muted">Incluye otros préstamos</dt>
+                <dd className="num text-right">{eur(piso.otrasCuotas)}/mes</dd>
+                <dt className="text-muted">Hipoteca máxima al 30 % / 35 %</dt>
+                <dd className="num text-right">
+                  {eurCorto(piso.capitalMax30)} / {eurCorto(piso.capitalMax35)}
+                </dd>
+              </dl>
+              <p className="text-[12px] leading-relaxed text-muted">
+                Cuota de la hipoteca más otros préstamos, entre ingresos netos. Los bancos suelen pedir que no pase del 30-35 %, y no todos cuentan el variable: pide que te lo confirmen. La devolución del IRPF y los ingresos con fecha de fin no cuentan.
+              </p>
+            </div>
           </Card>
           <Card className="flex flex-col gap-3 p-4 md:p-5">
             <div className="grid grid-cols-2 gap-3">
