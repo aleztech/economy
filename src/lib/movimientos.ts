@@ -249,6 +249,10 @@ export interface Suscripcion {
   grupo: string
   /** Ha cobrado en los últimos 45 días del extracto. */
   activa: boolean
+  /** Compra pagada en 3 o 4 cuotas iguales y seguidas (p. ej. PayPal en 3 plazos): no es una suscripción. */
+  plazos?: boolean
+  /** Total pagado en las cuotas, solo si son plazos. */
+  total?: number
 }
 
 export interface Analisis {
@@ -266,6 +270,9 @@ export interface Analisis {
 }
 
 const DIAS_MES = 30.44
+
+/** Meses entre dos AAAA-MM. */
+const mesesEntre = (a: string, b: string) => Number(b.slice(0, 4)) * 12 + Number(b.slice(5, 7)) - (Number(a.slice(0, 4)) * 12 + Number(a.slice(5, 7)))
 
 /** Movimientos que cuentan: quita los cargos de PayPal vistos en Revolut cuando hay detalle de PayPal para esas fechas. */
 export function efectivos(movs: Movimiento[]): Movimiento[] {
@@ -340,6 +347,22 @@ export function analizar(todos: Movimiento[], desde?: string, hasta?: string): A
     const parecidos = imps.filter((x) => Math.abs(x - mediana) <= Math.max(1.5, mediana * 0.15)).length
     if (parecidos / imps.length < 0.5 || l.length > mesesDistintos.size * 2) continue
     const ultimo = l[l.length - 1].fecha
+    // Compras a plazos: 3 o 4 cargos iguales (>= 100 €), uno por mes y en meses seguidos. Se cuentan como compra
+    // terminada, no como suscripción activa, para no inflar el gasto mensual (p. ej. material de bici en 3 plazos).
+    const ms = [...mesesDistintos].sort()
+    const seguidos = ms.every((ym, i) => i === 0 || mesesEntre(ms[i - 1], ym) === 1)
+    const esPlazos =
+      (l.length === 3 || l.length === 4) &&
+      l.length === mesesDistintos.size &&
+      parecidos === imps.length &&
+      mediana >= 100 &&
+      seguidos &&
+      !/ia, dominios|streaming/i.test(l[0].grupo) &&
+      !/plan|subscription|suscrip|premium|pro\b/i.test(nombre)
+    if (esPlazos) {
+      suscripciones.push({ nombre, mes: mediana, meses: mesesDistintos.size, ultimo, grupo: l[0].grupo, activa: false, plazos: true, total: imps.reduce((s, x) => s + x, 0) })
+      continue
+    }
     const primero = l[0].fecha
     const span = Math.max(1, (new Date(ultimo).getTime() - new Date(primero).getTime()) / 864e5 / DIAS_MES + 1)
     const activa = (new Date(d1).getTime() - new Date(ultimo).getTime()) / 864e5 <= 45

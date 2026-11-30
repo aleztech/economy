@@ -140,7 +140,7 @@ export default function Recortes() {
           </Section>
 
           {a.suscripciones.length > 0 && (
-            <Section title="Suscripciones y cuotas" hint="Cargos periódicos con importes parecidos. Activas: han cobrado en el último mes y medio. Pregúntate si las usaste el mes pasado.">
+            <Section title="Suscripciones y cuotas" hint="Cargos periódicos con importes parecidos. Activas: han cobrado en el último mes y medio. Las compras pagadas en 3 o 4 plazos aparecen aparte y no cuentan como gasto mensual. Pregúntate si las usaste el mes pasado.">
               <Card className="divide-y divide-line overflow-hidden">
                 {a.suscripciones.map((x) => (
                   <div key={x.nombre} className={clsx('flex items-center gap-3 px-4 py-2.5', !x.activa && 'opacity-55')}>
@@ -148,10 +148,13 @@ export default function Recortes() {
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-[14px] font-medium">{x.nombre}</span>
                       <span className="text-[12px] text-muted">
-                        {x.grupo} · {x.meses} meses · {x.activa ? `último cargo ${x.ultimo}` : `terminada (último ${x.ultimo})`}
+                        {x.grupo} ·{' '}
+                        {x.plazos
+                          ? `posible compra a plazos: ${x.meses} cuotas, ${eur(x.total ?? 0)} en total (última ${x.ultimo})`
+                          : `${x.meses} meses · ${x.activa ? `último cargo ${x.ultimo}` : `terminada (último ${x.ultimo})`}`}
                       </span>
                     </div>
-                    <span className="num text-[14px]">{eur(x.mes, true)}/mes</span>
+                    <span className="num text-[14px]">{x.plazos ? eur(x.total ?? 0) : `${eur(x.mes, true)}/mes`}</span>
                   </div>
                 ))}
               </Card>
