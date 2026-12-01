@@ -1,4 +1,4 @@
-import type { Activo, Estado, Gasto, Categoria, Prestamo } from './types'
+import type { Activo, Aportacion, Estado, Gasto, Categoria, Prestamo } from './types'
 import { sumarMeses } from './format'
 
 /** Si un gasto o ingreso con fechas de inicio y fin está vigente en el mes ym (AAAA-MM). */
@@ -8,6 +8,16 @@ const mesesEntre = (a: string, b: string) => {
   const [ya, ma] = a.split('-').map(Number)
   const [yb, mb] = b.split('-').map(Number)
   return yb * 12 + mb - (ya * 12 + ma)
+}
+
+/** Importe medio al mes de una aportación: las anuales se reparten en 12 y las puntuales no son recurrentes. */
+export const aportMensual = (a: Aportacion) => (a.frecuencia === 'anual' ? a.importe / 12 : a.frecuencia === 'puntual' ? 0 : a.importe)
+
+/** Lo que se aporta en un mes concreto. */
+export const aportEnMes = (a: Aportacion, ym: string) => {
+  if (a.frecuencia === 'anual') return Number(ym.slice(5)) === (a.mes ?? 1) ? a.importe : 0
+  if (a.frecuencia === 'puntual') return a.fecha === ym ? a.importe : 0
+  return a.importe
 }
 
 /** Valor de un bien (coche…) en el mes ym: 0 antes de comprarlo, después se deprecia cada año. */
@@ -139,10 +149,10 @@ export function resumir(e: Estado): Resumen {
   const gastoMes = gastosHoy.reduce((s, x) => s + x.m, 0) + cuotaMes
   const gastoFijoMes = gastosHoy.filter((x) => x.g.fijo).reduce((s, x) => s + x.m, 0) + cuotaMes
   const deuda = (e.prestamos ?? []).reduce((s, p) => s + (p.inicio > hoy ? 0 : pendienteAntesDe(p, hoy)), 0)
-  const aportFondos = e.aportaciones.filter((a) => a.destino === 'fondos').reduce((s, a) => s + a.importe, 0)
-  const aportPension = e.aportaciones.filter((a) => a.destino === 'pension').reduce((s, a) => s + a.importe, 0)
+  const aportFondos = e.aportaciones.filter((a) => a.destino === 'fondos').reduce((s, a) => s + aportMensual(a), 0)
+  const aportPension = e.aportaciones.filter((a) => a.destino === 'pension').reduce((s, a) => s + aportMensual(a), 0)
   const aportMes = aportFondos + aportPension
-  const aportCuenta = e.aportaciones.filter((a) => a.destino === 'colchon' || a.destino === 'piso').reduce((s, a) => s + a.importe, 0)
+  const aportCuenta = e.aportaciones.filter((a) => a.destino === 'colchon' || a.destino === 'piso').reduce((s, a) => s + aportMensual(a), 0)
   const resultadoMes = ingresoMedioMes - gastoMes
   const mapa = new Map<Categoria, number>()
   for (const { g, m } of gastosHoy) mapa.set(g.categoria, (mapa.get(g.categoria) ?? 0) + m)
@@ -315,7 +325,8 @@ export function flujo(e: Estado, meses = 24): MesFlujo[] {
       notas.push(`${ev.tipo === 'gasto' ? '−' : '+'} ${ev.nombre}`)
     }
     // Las aportaciones a colchón/piso se quedan en liquidez; las de fondos y pensión salen hacia la inversión.
-    const aportaciones = e.aportaciones.filter((x) => x.destino === 'fondos' || x.destino === 'pension').reduce((s, x) => s + x.importe, 0)
+    const aportaciones = e.aportaciones.filter((x) => x.destino === 'fondos' || x.destino === 'pension').reduce((s, x) => s + aportEnMes(x, ym), 0)
+    for (const x of e.aportaciones) if (x.frecuencia && x.frecuencia !== 'mensual' && aportEnMes(x, ym)) notas.push(`→ ${x.nombre}`)
     const ingresos = nomina + ingresosAnuales + ingresosExtra
     const gastos = alquiler + familia + otrosGastos
     const neto = ingresos - gastos - extraordinarios - aportaciones

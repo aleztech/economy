@@ -93,6 +93,12 @@ export interface Aportacion {
   nombre: string
   importe: number
   destino: Destino
+  /** Por defecto, cada mes. */
+  frecuencia?: 'mensual' | 'anual' | 'puntual'
+  /** Mes (1-12) si es anual. */
+  mes?: number
+  /** Mes (AAAA-MM) si es puntual. */
+  fecha?: string
 }
 
 export interface Evento {

@@ -50,7 +50,7 @@ export default function Prevision() {
       <Ingresos lista={estado.ingresos} onSet={(ingresos) => set((e) => ({ ...e, ingresos }))} />
       <Eventos lista={estado.eventos} inicio={a.inicio} onSet={(eventos) => set((e) => ({ ...e, eventos }))} />
       <Prestamos lista={estado.prestamos ?? []} inicio={a.inicio} onSet={(prestamos) => set((e) => ({ ...e, prestamos }))} />
-      <Aportaciones lista={estado.aportaciones} onSet={(aportaciones) => set((e) => ({ ...e, aportaciones }))} />
+      <Aportaciones lista={estado.aportaciones} inicio={estado.ajustes.inicio} onSet={(aportaciones) => set((e) => ({ ...e, aportaciones }))} />
     </div>
   )
 }
@@ -314,19 +314,44 @@ function Ingresos({ lista, onSet }: { lista: Ingreso[]; onSet: (l: Ingreso[]) =>
   )
 }
 
-function Aportaciones({ lista, onSet }: { lista: Aportacion[]; onSet: (l: Aportacion[]) => void }) {
+function Aportaciones({ lista, inicio, onSet }: { lista: Aportacion[]; inicio: string; onSet: (l: Aportacion[]) => void }) {
   const up = (id: string, p: Partial<Aportacion>) => onSet(lista.map((x) => (x.id === id ? { ...x, ...p } : x)))
   return (
-    <Section title="Aportaciones mensuales" hint="Lo que apartas cada mes y adónde va. Las anuales, divídelas entre 12." action={<Button className="h-9 px-3" onClick={() => onSet([...lista, { id: uid(), nombre: 'Nueva aportación', importe: 0, destino: 'fondos' }])}><Plus size={16} /> Añadir</Button>}>
+    <Section title="Aportaciones" hint="Lo que apartas y adónde va: cada mes, una vez al año en un mes concreto, o una sola vez (por ejemplo, una inversión puntual)." action={<Button className="h-9 px-3" onClick={() => onSet([...lista, { id: uid(), nombre: 'Nueva aportación', importe: 0, destino: 'fondos', frecuencia: 'mensual' }])}><Plus size={16} /> Añadir</Button>}>
       <Card className="divide-y divide-line">
         {lista.map((x) => (
           <Fila key={x.id} onBorrar={() => onSet(lista.filter((y) => y.id !== x.id))}>
             <Field label="Concepto" className="col-span-2">
               <TextInput id={`an-${x.id}`} value={x.nombre} onChange={(e) => up(x.id, { nombre: e.target.value })} />
             </Field>
-            <Field label="Al mes">
+            <Field label="Importe">
               <NumberInput id={`ai-${x.id}`} value={x.importe} onChange={(n) => up(x.id, { importe: n })} />
             </Field>
+            <Field label="Cuándo">
+              <Select
+                id={`af-${x.id}`}
+                value={x.frecuencia === 'puntual' ? 'p' : x.frecuencia === 'anual' ? String(x.mes ?? 1) : 'm'}
+                onChange={(e) => {
+                  const v = e.target.value
+                  if (v === 'm') up(x.id, { frecuencia: 'mensual', mes: undefined, fecha: undefined })
+                  else if (v === 'p') up(x.id, { frecuencia: 'puntual', mes: undefined, fecha: x.fecha ?? inicio })
+                  else up(x.id, { frecuencia: 'anual', mes: Number(v), fecha: undefined })
+                }}
+              >
+                <option value="m">Cada mes</option>
+                {MESES_LARGOS.map((n, k) => (
+                  <option key={n} value={k + 1}>
+                    Cada año, en {n}
+                  </option>
+                ))}
+                <option value="p">Una sola vez</option>
+              </Select>
+            </Field>
+            {x.frecuencia === 'puntual' && (
+              <Field label="Mes">
+                <TextInput id={`ap-${x.id}`} type="month" value={x.fecha ?? ''} onChange={(e) => up(x.id, { fecha: e.target.value || undefined })} />
+              </Field>
+            )}
             <Field label="Destino">
               <Select id={`ad-${x.id}`} value={x.destino} onChange={(e) => up(x.id, { destino: e.target.value as Destino })}>
                 {Object.entries(DESTINOS).map(([k, v]) => (

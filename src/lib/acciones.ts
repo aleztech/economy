@@ -104,7 +104,7 @@ export function planDeAccion(e: Estado): Plan {
     })
 
   // 3. Aportaciones frente a lo que sobra.
-  const fondos = [...e.aportaciones].filter((x) => x.destino === 'fondos').sort((x, y) => y.importe - x.importe)
+  const fondos = [...e.aportaciones].filter((x) => x.destino === 'fondos' && (x.frecuencia ?? 'mensual') === 'mensual').sort((x, y) => y.importe - x.importe)
   if (r.excedenteMes < 0 && fondos[0]) {
     const falta = -r.excedenteMes
     if (rp.excedenteMes >= 0)
