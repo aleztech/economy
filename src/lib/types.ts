@@ -47,6 +47,8 @@ export interface Gasto {
   fijo?: boolean
   /** Importe mensual objetivo tras optimizar (opcional). */
   objetivo?: number
+  /** Importe que tenía antes de marcar su recorte como hecho (para deshacerlo). */
+  importeAntes?: number
   nota?: string
   /** Por defecto: alquiler para Vivienda, IPC para el resto. */
   indexa?: Indexacion

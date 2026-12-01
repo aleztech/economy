@@ -19,6 +19,8 @@ export interface Accion {
   mes?: number
   /** Euros al año. */
   ano?: number
+  /** Gastos a los que se aplica el recorte al marcarlo como hecho. */
+  gastoIds?: string[]
 }
 
 export interface Plan {
@@ -54,9 +56,14 @@ export function planDeAccion(e: Estado): Plan {
   const acciones: Accion[] = []
   const cuentaEfectivo = nombreCuenta(e, /revolut|remunerada|efectivo/i, 'tu cuenta remunerada')
 
-  // 1. Recortes concretos por gasto, de mayor a menor.
+  // 1. Recortes concretos por gasto, de mayor a menor. Los ya hechos (importe llevado al objetivo) se siguen
+  // mostrando marcados para poder deshacerlos.
   const recortes = e.gastos
-    .map((g) => ({ g, actual: mensual(g), obj: g.objetivo }))
+    .map((g) => {
+      const hecho = g.importeAntes != null
+      const actual = mensual(hecho ? { importe: g.importeAntes!, frecuencia: g.frecuencia } : g)
+      return { g, actual, obj: g.objetivo, hecho }
+    })
     .filter((x) => x.obj != null && x.obj < x.actual - 1)
     .map((x) => ({ ...x, libera: x.actual - x.obj! }))
     .sort((x, y) => y.libera - x.libera)
@@ -65,9 +72,10 @@ export function planDeAccion(e: Estado): Plan {
       id: `recorte-${x.g.id}`,
       tipo: 'recorte',
       titulo: `${x.g.nombre}: de ${eur(x.actual)} a ${eur(x.obj!)} al mes`,
-      detalle: x.g.nota ? x.g.nota : 'Fija un tope mensual y págalo desde un bolsillo con ese importe.',
+      detalle: x.hecho ? `Hecho: el gasto ya cuenta como ${eur(x.obj!)} al mes. Si no lo cumples, desmárcalo y vuelve a ${eur(x.actual)}.` : x.g.nota ? x.g.nota : 'Fija un tope mensual y págalo desde un bolsillo con ese importe.',
       mes: x.libera,
       ano: x.libera * 12,
+      gastoIds: [x.g.id],
     })
   const resto = recortes.slice(7)
   if (resto.length)
@@ -78,8 +86,10 @@ export function planDeAccion(e: Estado): Plan {
       detalle: resto.map((x) => `${x.g.nombre} (−${eur(x.libera)})`).join(', '),
       mes: resto.reduce((s, x) => s + x.libera, 0),
       ano: resto.reduce((s, x) => s + x.libera, 0) * 12,
+      gastoIds: resto.map((x) => x.g.id),
     })
-  const liberasMes = recortes.reduce((s, x) => s + x.libera, 0)
+  // Solo lo pendiente: lo ya hecho está dentro del gasto real.
+  const liberasMes = recortes.filter((x) => !x.hecho).reduce((s, x) => s + x.libera, 0)
 
   // 2. Automatizar el ahorro el día de cobro: lo que sobra con el plan después de las aportaciones.
   // Lo que ya apartas a colchón o piso cuenta como parte de ese ahorro automático.
