@@ -82,13 +82,14 @@ export function planDeAccion(e: Estado): Plan {
   const liberasMes = recortes.reduce((s, x) => s + x.libera, 0)
 
   // 2. Automatizar el ahorro el día de cobro: lo que sobra con el plan después de las aportaciones.
-  const automatico = Math.max(0, Math.floor(Math.min(liberasMes, rp.excedenteMes) / 10) * 10)
+  // Lo que ya apartas a colchón o piso cuenta como parte de ese ahorro automático.
+  const automatico = Math.max(0, Math.floor((Math.min(liberasMes, rp.excedenteMes) - r.aportCuenta) / 10) * 10)
   if (automatico > 20)
     acciones.push({
       id: 'automatizar',
       tipo: 'automatizar',
       titulo: `Programa ${eur(automatico)} al mes a un bolsillo de ahorro el día que cobras`,
-      detalle: `En ${cuentaEfectivo}: transferencia periódica el día de la nómina a un bolsillo aparte, además de tus ${eur(r.aportMes)} de aportaciones. Es lo que te sobra con los recortes. Si a final de mes tienes que sacar de ahí, es que no se están cumpliendo.`,
+      detalle: `En ${cuentaEfectivo}: transferencia periódica el día de la nómina a un bolsillo aparte, además de tus ${eur(r.aportMes)} de aportaciones a inversión${r.aportCuenta > 0 ? ` y los ${eur(r.aportCuenta)} que ya apartas en cuenta` : ''}. Es lo que te sobra con los recortes. Si a final de mes tienes que sacar de ahí, es que no se están cumpliendo.`,
       ano: automatico * 12,
     })
 

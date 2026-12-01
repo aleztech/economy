@@ -93,7 +93,10 @@ export interface Resumen {
   gastoMes: number
   gastoFijoMes: number
   gastoVariableMes: number
+  /** Aportaciones que salen hacia fondos y plan de pensiones. */
   aportMes: number
+  /** Lo que se aparta cada mes a colchón o piso: se queda en la cuenta. */
+  aportCuenta: number
   aportFondos: number
   aportPension: number
   resultadoMes: number
@@ -138,7 +141,8 @@ export function resumir(e: Estado): Resumen {
   const deuda = (e.prestamos ?? []).reduce((s, p) => s + (p.inicio > hoy ? 0 : pendienteAntesDe(p, hoy)), 0)
   const aportFondos = e.aportaciones.filter((a) => a.destino === 'fondos').reduce((s, a) => s + a.importe, 0)
   const aportPension = e.aportaciones.filter((a) => a.destino === 'pension').reduce((s, a) => s + a.importe, 0)
-  const aportMes = e.aportaciones.reduce((s, a) => s + a.importe, 0)
+  const aportMes = aportFondos + aportPension
+  const aportCuenta = e.aportaciones.filter((a) => a.destino === 'colchon' || a.destino === 'piso').reduce((s, a) => s + a.importe, 0)
   const resultadoMes = ingresoMedioMes - gastoMes
   const mapa = new Map<Categoria, number>()
   for (const { g, m } of gastosHoy) mapa.set(g.categoria, (mapa.get(g.categoria) ?? 0) + m)
@@ -161,6 +165,7 @@ export function resumir(e: Estado): Resumen {
     gastoFijoMes,
     gastoVariableMes: gastoMes - gastoFijoMes,
     aportMes,
+    aportCuenta,
     aportFondos,
     aportPension,
     resultadoMes,

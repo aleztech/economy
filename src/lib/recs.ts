@@ -68,14 +68,15 @@ export function recomendar(e: Estado): Recomendacion[] {
   }
 
   // 4. Excedente sin destino
-  if (r.excedenteMes > 300) {
+  const sinDestino = r.excedenteMes - r.aportCuenta
+  if (sinDestino > 300) {
     out.push({
       id: 'excedente',
       nivel: 'info',
       area: 'Ahorro',
-      titulo: `${eur(r.excedenteMes)} al mes sin destino`,
-      texto: `Es dinero que se acumula en cuenta. Asignado a inversión serían unos ${eur(alJubilarte(r.excedenteMes))} de hoy a los ${a.edadJubilacion}; asignado al piso, adelantas la compra.`,
-      impacto: r.excedenteMes * 12,
+      titulo: `${eur(sinDestino)} al mes sin destino`,
+      texto: `Es dinero que se acumula en cuenta. Asignado a inversión serían unos ${eur(alJubilarte(sinDestino))} de hoy a los ${a.edadJubilacion}; asignado al piso, adelantas la compra.`,
+      impacto: sinDestino * 12,
     })
   }
 

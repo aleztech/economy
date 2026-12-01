@@ -25,7 +25,9 @@ export default function Resumen({ ir }: { ir: (v: Vista) => void }) {
     const items: { label: string; valor: number; color: string }[] = top.map((c, i) => ({ label: c.categoria, valor: c.importe, color: COLORES_CAT[i] }))
     if (resto > 0) items.push({ label: 'Resto de gastos', valor: resto, color: 'var(--muted)' })
     if (r.aportMes > 0) items.push({ label: 'Inversión', valor: r.aportMes, color: 'var(--accent)' })
-    if (r.excedenteMes > 0) items.push({ label: 'Sin destino', valor: r.excedenteMes, color: 'var(--line)' })
+    const enCuenta = Math.min(r.aportCuenta, Math.max(0, r.excedenteMes))
+    if (enCuenta > 0) items.push({ label: 'Ahorro en cuenta', valor: enCuenta, color: 'var(--c-cash)' })
+    if (r.excedenteMes - enCuenta > 0) items.push({ label: 'Sin destino', valor: r.excedenteMes - enCuenta, color: 'var(--line)' })
     return items
   }, [r])
   const totalReparto = Math.max(r.ingresoMedioMes, reparto.reduce((s, i) => s + i.valor, 0))
