@@ -114,6 +114,8 @@ export interface Activo {
   /** Coste anual total en % (TER + gestión). */
   coste?: number
   liquido: boolean
+  /** Solo efectivo: interés anual bruto (TAE, %) de la cuenta remunerada. */
+  interes?: number
   /** Solo bienes (coche…): % de valor que pierde cada año. */
   depreciacion?: number
   /** Solo bienes: mes de compra (AAAA-MM). Antes no cuenta; desde ahí se deprecia. */

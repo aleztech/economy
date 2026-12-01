@@ -240,6 +240,11 @@ export function flujo(e: Estado, meses = 24): MesFlujo[] {
   const rm = (1 + (a.rentBase - r.costeMedio + 2.5) / 100) ** (1 / 12) - 1
   let caja = r.efectivo
   let invertido = r.invertido
+  // Interés de las cuentas remuneradas (media ponderada por saldo), neto de la retención del 19 %.
+  const cuentas = e.activos.filter((x) => x.tipo === 'efectivo')
+  const saldoCuentas = cuentas.reduce((s, x) => s + x.valor, 0)
+  const taeCaja = saldoCuentas > 0 ? cuentas.reduce((s, x) => s + x.valor * (x.interes ?? 0), 0) / saldoCuentas : 0
+  const rCaja = (1 + (taeCaja * 0.81) / 100) ** (1 / 12) - 1
   const cuadros = (e.prestamos ?? []).map((p) => {
     const c = cuadroPrestamo(p)
     return { p, porMes: new Map(c.meses.map((m) => [m.ym, m])) }
@@ -314,7 +319,8 @@ export function flujo(e: Estado, meses = 24): MesFlujo[] {
     const ingresos = nomina + ingresosAnuales + ingresosExtra
     const gastos = alquiler + familia + otrosGastos
     const neto = ingresos - gastos - extraordinarios - aportaciones
-    caja += neto
+    const intereses = Math.max(0, caja) * rCaja
+    caja += neto + intereses
     invertido = invertido * (1 + rm) + aportaciones
     const bienes = e.activos.reduce((s, x) => s + valorBien(x, ym, a.inicio), 0)
     out.push({
@@ -562,6 +568,47 @@ export function planPiso(e: Estado): PlanPiso {
     serie,
     ...esfuerzoHipoteca(e, cuota),
   }
+}
+
+export interface FilaAlcanzable {
+  etiqueta: string
+  meses: number
+  disponible: number
+  precio: number
+  limita: 'ahorro' | 'cuota'
+}
+
+export interface Alcanzable {
+  /** Hipoteca máxima con una tasa de esfuerzo del 35 % (con variable). */
+  capitalMax: number
+  /** Precio máximo que permite esa hipoteca con la entrada de los ajustes. */
+  precioPorCuota: number
+  ritmo: FilaAlcanzable[]
+  recortes: FilaAlcanzable[]
+}
+
+/** Casa más cara que puedes comprar hoy, en 12 y en 24 meses: el límite es el ahorro o lo que el banco presta. */
+export function alcanzable(e: Estado): Alcanzable {
+  const a = e.ajustes
+  const { capitalMax35 } = esfuerzoHipoteca(e, 0)
+  const financiado = 1 - a.entradaPct / 100
+  const precioPorCuota = financiado > 0 ? capitalMax35 / financiado : Infinity
+  const porEfectivo = (pct: number) => (pct > 0 ? 1 / pct : Infinity)
+  const filas = (est: Estado): FilaAlcanzable[] => {
+    const re = resumir(est)
+    const colchon = re.gastoMes * a.colchonMeses
+    const extra = a.usarFondosParaPiso ? re.liquidoInvertido : 0
+    const f = flujo(est, 24)
+    return [
+      { etiqueta: 'Hoy', meses: 0, disponible: re.efectivo + extra },
+      { etiqueta: 'En 12 meses', meses: 12, disponible: f[11].efectivo + extra },
+      { etiqueta: 'En 24 meses', meses: 24, disponible: f[23].efectivo + extra },
+    ].map((x) => {
+      const porAhorro = Math.max(0, x.disponible - colchon) * porEfectivo((a.entradaPct + a.gastosCompraPct) / 100)
+      return { ...x, precio: Math.min(porAhorro, precioPorCuota), limita: porAhorro <= precioPorCuota ? 'ahorro' : 'cuota' }
+    })
+  }
+  return { capitalMax: capitalMax35, precioPorCuota, ritmo: filas(e), recortes: filas(conObjetivos(e)) }
 }
 
 /** Alquiler frente a hipoteca, en euros nominales, a lo largo del plazo. */

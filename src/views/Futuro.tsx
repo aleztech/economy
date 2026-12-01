@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, ComposedChart, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useStore } from '../lib/store'
-import { alquilerVsCompra, aportacionNecesaria, planPiso, proyeccion, resumir } from '../lib/calc'
+import { alcanzable, alquilerVsCompra, aportacionNecesaria, planPiso, proyeccion, resumir } from '../lib/calc'
 import { eur, eurCorto, etiquetaMes, etiquetaMesLarga } from '../lib/format'
-import { Badge, Card, Field, Legend, NumberInput, Progress, Section, Stat, Toggle, TooltipBox } from '../components/ui'
+import { Badge, Card, Field, Legend, NumberInput, Progress, Section, Segmented, Stat, Toggle, TooltipBox } from '../components/ui'
 import { Cinturon, Pert, Riesgos } from './Escenarios'
 
 const pctEsfuerzo = (x: number) => (Number.isFinite(x) ? `${Math.round(x * 100)} %` : '—')
@@ -17,6 +17,8 @@ export default function Futuro() {
   const base = useMemo(() => proyeccion(estado, 0), [estado])
   const nec = useMemo(() => aportacionNecesaria(estado), [estado])
   const piso = useMemo(() => planPiso(estado), [estado])
+  const alc = useMemo(() => alcanzable(estado), [estado])
+  const [vistaPiso, setVistaPiso] = useState<'objetivo' | 'alcanzable'>('objetivo')
   const avc = useMemo(() => alquilerVsCompra(estado), [estado])
   const fin = p[p.length - 1]
   const finBase = base[base.length - 1]
@@ -97,7 +99,52 @@ export default function Futuro() {
       </Section>
 
       {/* Piso */}
-      <Section title="Plan piso" hint="Cuándo tendrás en efectivo la entrada, los gastos de compra y un colchón, al ritmo de tu previsión.">
+      <Section
+        title="Plan piso"
+        hint={vistaPiso === 'objetivo' ? 'La casa que quieres: cuándo tendrás la entrada, los gastos y un colchón, y si el banco te la financiaría.' : 'La casa más cara que te puedes permitir con tus números, hoy y más adelante.'}
+        action={<Segmented value={vistaPiso} onChange={setVistaPiso} options={[{ value: 'objetivo', label: 'Lo que quiero' }, { value: 'alcanzable', label: 'Lo que puedo' }]} />}
+      >
+        {vistaPiso === 'alcanzable' ? (
+          <Card className="flex flex-col gap-4 p-4 md:p-5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Stat label="Hipoteca máxima" value={eur(alc.capitalMax)} sub="Cuota + préstamos ≤ 35 % de tus ingresos con variable" />
+              <Stat label="Casa máxima por cuota" value={eur(alc.precioPorCuota)} sub={`Con un ${a.entradaPct} % de entrada`} />
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="text-left text-muted">
+                    <th className="py-2 pr-3 font-medium" />
+                    <th className="py-2 pr-3 font-medium">A tu ritmo</th>
+                    <th className="py-2 font-medium">Con los recortes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {alc.ritmo.map((x, i) => {
+                    const y = alc.recortes[i]
+                    return (
+                      <tr key={x.etiqueta} className="border-t border-line">
+                        <td className="py-2.5 pr-3 text-muted">{x.etiqueta}</td>
+                        <td className="num py-2.5 pr-3">
+                          <div className="font-semibold">{eur(x.precio)}</div>
+                          <div className="text-[11px] text-muted">{x.limita === 'ahorro' ? `Limita el ahorro (${eur(x.disponible)})` : 'Limita la cuota'}</div>
+                        </td>
+                        <td className="num py-2.5">
+                          <div className="font-semibold">{eur(y.precio)}</div>
+                          <div className="text-[11px] text-muted">{y.limita === 'ahorro' ? `Limita el ahorro (${eur(y.disponible)})` : 'Limita la cuota'}</div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[12px] leading-relaxed text-muted">
+              Con un {a.entradaPct} % de entrada, un {a.gastosCompraPct} % de gastos de compra y {a.colchonMeses} meses de colchón{a.usarFondosParaPiso ? ', contando tus fondos líquidos' : ', solo con efectivo'}. Tu objetivo es una casa de {eur(a.precioPiso)}
+              {alc.ritmo[2].precio >= a.precioPiso ? ': la alcanzas en 24 meses a tu ritmo.' : alc.recortes[2].precio >= a.precioPiso ? ': la alcanzas en 24 meses si cumples los recortes.' : `: en 24 meses, ni con los recortes llegas (te quedarías en ${eur(alc.recortes[2].precio)}).`}
+            </p>
+          </Card>
+        ) : (
         <div className="grid gap-3 md:grid-cols-[1.1fr_1fr]">
           <Card className="flex flex-col gap-4 p-4 md:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -178,6 +225,7 @@ export default function Futuro() {
             </div>
           </Card>
         </div>
+        )}
       </Section>
 
       {/* Alquiler vs compra */}

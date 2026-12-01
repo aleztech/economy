@@ -93,6 +93,7 @@ export default function Patrimonio() {
                       <Badge>{TIPOS[x.tipo].label}</Badge>
                       {x.coste != null && <Badge tone={x.coste >= 1 ? 'warn' : 'neutral'}>{String(x.coste).replace('.', ',')} % anual</Badge>}
                       {!x.liquido && <Badge tone="info">No disponible</Badge>}
+                      {x.tipo === 'efectivo' && !!x.interes && <Badge tone="good">{String(x.interes).replace('.', ',')} % TAE</Badge>}
                       {x.tipo === 'bien' && x.depreciacion != null && <Badge>−{String(x.depreciacion).replace('.', ',')} % al año</Badge>}
                       {x.tipo === 'bien' && x.desde && x.desde > estado.ajustes.inicio && <Badge tone="info">Desde {x.desde}</Badge>}
                     </span>
@@ -108,7 +109,11 @@ export default function Patrimonio() {
                     <Field label="Valor actual">
                       <NumberInput id={`pv-${x.id}`} value={x.valor} onChange={(n) => up(x.id, { valor: n })} />
                     </Field>
-                    {x.tipo === 'bien' ? (
+                    {x.tipo === 'efectivo' ? (
+                      <Field label="Interés anual (TAE)">
+                        <NumberInput id={`pi-${x.id}`} optional suffix="%" value={x.interes} onChange={(n) => up(x.id, { interes: n })} />
+                      </Field>
+                    ) : x.tipo === 'bien' ? (
                       <Field label="Pierde al año">
                         <NumberInput id={`pd-${x.id}`} optional suffix="%" value={x.depreciacion} onChange={(n) => up(x.id, { depreciacion: n })} />
                       </Field>
