@@ -1,4 +1,4 @@
-import type { Activo, Aportacion, Estado, Gasto, Categoria, Prestamo } from './types'
+import type { Activo, Aportacion, Estado, Evento, Gasto, Categoria, Prestamo } from './types'
 import { sumarMeses } from './format'
 
 /** Si un gasto o ingreso con fechas de inicio y fin está vigente en el mes ym (AAAA-MM). */
@@ -220,6 +220,8 @@ export interface MesFlujo {
   deuda: number
   /** Valor de los bienes (coche…) al final del mes. */
   bienes: number
+  /** Pagado a cuenta de la casa hasta este mes (incluido). */
+  casa: number
   notas: string[]
 }
 
@@ -260,6 +262,7 @@ export function flujo(e: Estado, meses = 24): MesFlujo[] {
     return { p, porMes: new Map(c.meses.map((m) => [m.ym, m])) }
   })
   const out: MesFlujo[] = []
+  let casa = 0
   for (let k = 0; k < meses; k++) {
     const ym = sumarMeses(a.inicio, k)
     const y = Number(ym.slice(0, 4))
@@ -314,8 +317,10 @@ export function flujo(e: Estado, meses = 24): MesFlujo[] {
       }
     }
     for (const ev of e.eventos) if (ev.fecha === ym) {
-      if (ev.tipo === 'gasto') extraordinarios += ev.importe
-      else {
+      if (ev.tipo === 'gasto') {
+        extraordinarios += ev.importe
+        if (ev.casa) casa += ev.importe
+      } else {
         ingresosExtra += ev.importe
         if (ev.activoId) {
           const act = e.activos.find((x) => x.id === ev.activoId)
@@ -336,7 +341,7 @@ export function flujo(e: Estado, meses = 24): MesFlujo[] {
     const bienes = e.activos.reduce((s, x) => s + valorBien(x, ym, a.inicio), 0)
     out.push({
       ym, ano: y, edad: a.edad + (y - y0), ingresos, nomina, ingresosAnuales, ingresosExtra, gastos, alquiler, familia, otrosGastos,
-      extraordinarios, aportaciones, neto, efectivo: caja, invertido, patrimonio: caja + invertido + bienes - deuda, cuotas, deuda, bienes, notas,
+      extraordinarios, aportaciones, neto, efectivo: caja, invertido, patrimonio: caja + invertido + bienes + casa - deuda, cuotas, deuda, bienes, casa, notas,
     })
   }
   return out
@@ -640,4 +645,57 @@ export function alquilerVsCompra(e: Estado) {
     out.push({ ano: n, edad: a.edad + n, alquiler, propiedad, acumAlquiler: acA, acumPropiedad: acP })
   }
   return out
+}
+
+export interface PagoCasa {
+  ev: Evento
+  /** Efectivo previsto al final de ese mes, ya pagado. */
+  despues: number
+  /** Lo que falta para cubrirlo sin quedarte en negativo. */
+  falta: number
+}
+
+export interface PlanCasa {
+  pagos: PagoCasa[]
+  total: number
+  /** Lo que ahorras cada mes de la nómina con tus gastos actuales (sin los extras). */
+  ahorroMes: number
+  /** Mayor hueco previsto (efectivo negativo) hasta el último pago; 0 si llegas a todo. */
+  falta: number
+  /** Mes de ese hueco y meses desde hoy hasta él (incluido). */
+  mesFalta: string
+  mesesHastaFalta: number
+  /** Primer mes en que te quedarías en negativo. */
+  primerNegativo: string | null
+  /** Efectivo mínimo previsto y su mes. */
+  minimo: number
+  mesMinimo: string
+  /** Fondos y acciones que se pueden vender. */
+  fondosLiquidos: number
+}
+
+/** Can you make every house payment? Cash month by month up to the last payment. */
+export function planCasa(e: Estado): PlanCasa | null {
+  const a = e.ajustes
+  const evs = e.eventos.filter((x) => x.casa && x.tipo === 'gasto' && x.fecha >= a.inicio).sort((x, y) => x.fecha.localeCompare(y.fecha))
+  if (!evs.length) return null
+  const n = mesesEntre(a.inicio, evs[evs.length - 1].fecha) + 1
+  const f = flujo(e, n)
+  const r = resumir(e)
+  const k = f.reduce((m, x, i) => (x.efectivo < f[m].efectivo ? i : m), 0)
+  return {
+    pagos: evs.map((ev) => {
+      const m = f[mesesEntre(a.inicio, ev.fecha)]
+      return { ev, despues: m.efectivo, falta: Math.max(0, -m.efectivo) }
+    }),
+    total: evs.reduce((s, x) => s + x.importe, 0),
+    ahorroMes: r.ingresoRecurrente - r.gastoMes - r.aportMes,
+    falta: Math.max(0, -f[k].efectivo),
+    mesFalta: f[k].ym,
+    mesesHastaFalta: k + 1,
+    primerNegativo: f.find((x) => x.efectivo < 0)?.ym ?? null,
+    minimo: f[k].efectivo,
+    mesMinimo: f[k].ym,
+    fondosLiquidos: r.liquidoInvertido,
+  }
 }

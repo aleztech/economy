@@ -406,6 +406,7 @@ function Eventos({ lista, inicio, onSet }: { lista: Evento[]; inicio: string; on
               <Field label="Mes">
                 <TextInput id={`ef-${ev.id}`} type="month" value={ev.fecha} onChange={(e) => e.target.value && up(ev.id, { fecha: e.target.value })} />
               </Field>
+              {ev.tipo === 'gasto' && <Toggle checked={!!ev.casa} onChange={(v) => up(ev.id, { casa: v || undefined })} label="Pago de la casa" />}
             </Fila>
           ))}
         {!lista.length && <p className="p-4 text-[13px] text-muted">Sin extraordinarios previstos.</p>}

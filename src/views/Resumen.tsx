@@ -1,17 +1,19 @@
 import { useMemo } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { resumir, mensualMedio, cuadroPrestamo, aportMensual } from '../lib/calc'
+import { resumir, mensualMedio, cuadroPrestamo, aportMensual, planCasa } from '../lib/calc'
 import { delMes } from '../lib/movimientos'
 import { eur, etiquetaMesLarga } from '../lib/format'
-import { Card, Progress, Section, Stat } from '../components/ui'
+import { Badge, Card, Progress, Section, Stat } from '../components/ui'
 import type { Vista } from '../App'
+import type { PlanCasa } from '../lib/calc'
 
 /** Monthly budget: income − fixed expenses − savings goal = what is left to live on. */
 export default function Resumen({ ir }: { ir: (v: Vista) => void }) {
   const { estado } = useStore()
   const a = estado.ajustes
   const r = useMemo(() => resumir(estado), [estado])
+  const casa = useMemo(() => planCasa(estado), [estado])
 
   const objetivo = a.objetivoAhorro
   const ingresoMes = r.ingresoRecurrente
@@ -73,6 +75,8 @@ export default function Resumen({ ir }: { ir: (v: Vista) => void }) {
         <Stat label="Ahorro / mes" value={eur(objetivo)} sub="A la cuenta remunerada" tone="good" />
         <Stat label="Para vivir / mes" value={eur(disponible)} sub={`Presupuestado ${eur(presupuesto)}`} tone={disponible < 0 || margen < 0 ? 'bad' : undefined} />
       </div>
+
+      {casa && <PagosCasa casa={casa} ir={ir} />}
 
       <Section title={`Este mes · ${etiquetaMesLarga(ym)}`} hint="Lo gastado en comida y variables según los extractos importados. Los fijos (alquiler, pensión, suministros) no cuentan aquí.">
         <Card className="flex flex-col gap-3 p-4 md:p-5">
@@ -159,5 +163,60 @@ export default function Resumen({ ir }: { ir: (v: Vista) => void }) {
         </Card>
       </Section>
     </div>
+  )
+}
+
+/** House payments: cash left after each one, the biggest gap and whether your funds cover it. */
+function PagosCasa({ casa, ir }: { casa: PlanCasa; ir: (v: Vista) => void }) {
+  const llegas = casa.falta === 0
+  const cubren = casa.falta <= casa.fondosLiquidos
+  // Each extra 100 €/month saved from now reduces the biggest gap by this much (interest ignored).
+  const por100 = 100 * casa.mesesHastaFalta
+  return (
+    <Section
+      title="Pagos de la casa"
+      hint="Con tu nómina, el bonus de febrero, la devolución de Hacienda de noviembre y tus gastos de ahora: lo que no gastas se queda en la cuenta. Los pagos se editan en Previsión → Extraordinarios."
+      action={
+        <button type="button" onClick={() => ir('prevision')} className="flex items-center gap-1 text-[13px] font-medium text-accent">
+          Editar <ArrowRight size={14} />
+        </button>
+      }
+    >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Stat label="Total a pagar" value={eur(casa.total)} sub={`${casa.pagos.length} pagos hasta ${etiquetaMesLarga(casa.pagos[casa.pagos.length - 1].ev.fecha)}`} />
+        <Stat
+          label={llegas ? 'Llegas a todos los pagos' : 'Te faltan'}
+          value={eur(llegas ? casa.minimo : casa.falta)}
+          sub={llegas ? `Margen mínimo, en ${etiquetaMesLarga(casa.mesMinimo)}` : `El peor momento: ${etiquetaMesLarga(casa.mesFalta)}. Primer mes en negativo: ${etiquetaMesLarga(casa.primerNegativo!)}.`}
+          tone={llegas ? 'good' : 'bad'}
+        />
+        <Stat
+          label={llegas ? 'Ahorro / mes' : 'Cómo cubrirlo'}
+          value={llegas ? eur(casa.ahorroMes) : cubren ? 'Vendiendo fondos' : 'No llegas'}
+          sub={
+            llegas
+              ? 'De la nómina, con tus gastos de ahora, más los extras'
+              : `${cubren ? `Tienes ${eur(casa.fondosLiquidos)} en fondos y acciones` : `Ni con tus ${eur(casa.fondosLiquidos)} en fondos y acciones`}. Cada 100 €/mes más de ahorro lo reduce en ${eur(por100)}.`
+          }
+          tone={llegas ? 'good' : cubren ? 'warn' : 'bad'}
+        />
+      </div>
+      <Card className="mt-3 p-0">
+        <ul className="divide-y divide-line">
+          {casa.pagos.map(({ ev, despues, falta }) => (
+            <li key={ev.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13.5px]">
+              <span className="min-w-0">
+                <span className="block truncate">{ev.nombre}</span>
+                <span className="block text-[12px] text-muted">{etiquetaMesLarga(ev.fecha)}</span>
+              </span>
+              <span className="flex shrink-0 flex-col items-end gap-1">
+                <span className="num">{eur(ev.importe)}</span>
+                {falta > 0 ? <Badge tone="bad">Faltan {eur(falta)} acumulado</Badge> : <Badge tone="good">Llegas · quedan {eur(despues)}</Badge>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </Section>
   )
 }

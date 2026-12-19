@@ -110,6 +110,8 @@ export interface Evento {
   tipo: 'gasto' | 'ingreso'
   /** Si el ingreso viene de liquidar un activo, se retira de patrimonio ese mes. */
   activoId?: string
+  /** Pago de la casa (cooperativa): sale de la cuenta pero sigue siendo patrimonio. */
+  casa?: boolean
 }
 
 export type TipoActivo = 'indexado' | 'gestion-activa' | 'efectivo' | 'pension' | 'alternativo' | 'bien'
