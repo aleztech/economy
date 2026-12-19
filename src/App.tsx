@@ -6,18 +6,16 @@ import Resumen from './views/Resumen'
 import Gastos from './views/Gastos'
 import Recortes from './views/Recortes'
 import Prevision from './views/Prevision'
-import Futuro from './views/Futuro'
 import Patrimonio from './views/Patrimonio'
 import Ajustes from './views/Ajustes'
 
-export type Vista = 'resumen' | 'gastos' | 'recortes' | 'prevision' | 'futuro' | 'patrimonio' | 'ajustes'
+export type Vista = 'resumen' | 'gastos' | 'recortes' | 'prevision' | 'patrimonio' | 'ajustes'
 
 const NAV: { id: Vista; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
   { id: 'gastos', label: 'Gastos', icon: Receipt },
   { id: 'recortes', label: 'Recortes', icon: Scissors },
   { id: 'prevision', label: 'Previsión', icon: CalendarRange },
-  { id: 'futuro', label: 'Futuro', icon: TrendingUp },
   { id: 'patrimonio', label: 'Patrimonio', icon: Landmark },
 ]
 
@@ -173,7 +171,6 @@ function Shell() {
           {vista === 'gastos' && <Gastos />}
           {vista === 'recortes' && <Recortes />}
           {vista === 'prevision' && <Prevision />}
-          {vista === 'futuro' && <Futuro />}
           {vista === 'patrimonio' && <Patrimonio />}
           {vista === 'ajustes' && <Ajustes />}
         </main>

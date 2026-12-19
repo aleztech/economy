@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Plus, Trash2 } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { cuadroPrestamo, flujo, mesesHorizonte, porAnos, resumir } from '../lib/calc'
+import { cuadroPrestamo, flujo, porAnos, resumir } from '../lib/calc'
 import { CATEGORIAS, uid, type Aportacion, type Categoria, type Destino, type Evento, type Ingreso, type Prestamo } from '../lib/types'
 import { eur, eurCorto, etiquetaMes, etiquetaMesLarga, MESES_LARGOS, pct, sumarMeses } from '../lib/format'
 import { Button, Card, Field, Legend, NumberInput, Section, Segmented, Select, Stat, TextInput, Toggle, TooltipBox } from '../components/ui'
@@ -16,31 +16,30 @@ const ejeY = { tickFormatter: eurCorto, tick: { fontSize: 11, fill: 'var(--muted
 export default function Prevision() {
   const { estado, set } = useStore()
   const a = estado.ajustes
-  const [horizonte, setHorizonte] = useState<'12' | '24' | 'h'>('h')
-  const [modo, setModo] = useState<'anual' | 'mensual'>('anual')
-  const meses = horizonte === 'h' ? mesesHorizonte(estado) : Number(horizonte)
+  const [horizonte, setHorizonte] = useState<'12' | '24'>('12')
+  const [modo, setModo] = useState<'anual' | 'mensual'>('mensual')
+  const meses = Number(horizonte)
   const f = useMemo(() => flujo(estado, meses), [estado, meses])
   const anos = useMemo(() => porAnos(f), [f])
   const r = useMemo(() => resumir(estado), [estado])
   const fin = f[f.length - 1]
   const tot = (k: 'neto' | 'alquiler' | 'familia' | 'ingresos' | 'gastos' | 'aportaciones') => f.reduce((s, x) => s + x[k], 0)
-  const edadFin = fin.edad
 
   return (
     <div className="rise flex flex-col gap-8">
       <div className="flex flex-col gap-3">
         <p className="max-w-2xl text-[14px] text-muted">
-          Sueldo +{a.subidaSalario} % cada enero, variable y devolución del IRPF cada año, alquiler +{a.subidaAlquiler} % en cada aniversario, gastos corrientes +{a.inflacionGastos} % y tus extraordinarios en su mes. Todo se ajusta en Ajustes.
+          Mes a mes: nómina, variable y devolución del IRPF en su mes, gastos, extraordinarios y lo que se acumula en la cuenta. Las subidas se ajustan en Ajustes.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Segmented value={horizonte} onChange={setHorizonte} options={[{ value: '12', label: '12 meses' }, { value: '24', label: '24 meses' }, { value: 'h', label: `Hasta los ${a.edad + a.anosPrevision}` }]} />
+          <Segmented value={horizonte} onChange={setHorizonte} options={[{ value: '12', label: '12 meses' }, { value: '24', label: '24 meses' }]} />
           <Segmented value={modo} onChange={setModo} options={[{ value: 'anual', label: 'Por años' }, { value: 'mensual', label: 'Por meses' }]} />
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={`Patrimonio a los ${edadFin}`} value={eur(fin.patrimonio)} sub={`Hoy ${eur(r.patrimonio)}`} tone="good" />
-        <Stat label={`Efectivo a los ${edadFin}`} value={eur(fin.efectivo)} sub={`Invertido ${eur(fin.invertido)}`} />
+        <Stat label={`Patrimonio en ${etiquetaMes(fin.ym)}`} value={eur(fin.patrimonio)} sub={`Hoy ${eur(r.patrimonio)}`} tone="good" />
+        <Stat label={`Efectivo en ${etiquetaMes(fin.ym)}`} value={eur(fin.efectivo)} sub={`Invertido ${eur(fin.invertido)}`} />
         <Stat label="Ahorro en el periodo" value={eur(tot('neto') + tot('aportaciones'))} sub={`${eur(tot('aportaciones'))} a inversión`} />
         <Stat label="Alquiler + pensión" value={eur(tot('alquiler') + tot('familia'))} sub={`${pct((tot('alquiler') + tot('familia')) / Math.max(1, tot('ingresos')))} de lo que ingresas`} tone="warn" />
       </div>

@@ -159,6 +159,8 @@ export interface Ajustes {
   mesSubidaAlquiler: number
   /** Años de previsión detallada. */
   anosPrevision: number
+  /** Lo que quieres apartar cada mes a la cuenta remunerada (€). */
+  objetivoAhorro: number
 }
 
 export interface Estado {
@@ -202,7 +204,8 @@ export const AJUSTES_POR_DEFECTO: Ajustes = {
   subidaSalario: 1,
   inflacionGastos: 2.5,
   mesSubidaAlquiler: 11,
-  anosPrevision: 5,
+  anosPrevision: 1,
+  objetivoAhorro: 1500,
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10)

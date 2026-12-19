@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Pencil, Plus, Trash2, Target } from 'lucide-react'
 import { useStore } from '../lib/store'
-import { mensual, mensualMedio, resumir, fvAnualidad, vigente } from '../lib/calc'
+import { mensual, mensualMedio, resumir, vigente } from '../lib/calc'
 import { CATEGORIAS, uid, type Categoria, type Frecuencia, type Gasto, type Indexacion } from '../lib/types'
 import { eur, eurCorto, etiquetaMes, MESES_LARGOS } from '../lib/format'
 import { Badge, Button, Card, Field, NumberInput, Section, Select, Stat, TextInput, Toggle, TooltipBox } from '../components/ui'
@@ -24,9 +24,7 @@ export default function Gastos() {
     setAbierto(id)
   }
 
-  const ahorroObjetivos = estado.gastos.reduce((s, g) => s + (g.objetivo != null && g.objetivo < mensual(g) ? mensual(g) - g.objetivo : 0), 0)
   const a = estado.ajustes
-  const anos = a.edadJubilacion - a.edad
 
   const grupos = useMemo(() => {
     const m = new Map<Categoria, Gasto[]>()
@@ -43,7 +41,7 @@ export default function Gastos() {
         <Stat label="Total al mes" value={eur(r.gastoMes)} sub={r.cuotaMes > 0 ? `Media de 12 meses · incluye ${eur(r.cuotaMes)} de préstamos` : `${eur(r.gastoMes * 12)} al año`} />
         <Stat label="Fijos" value={eur(r.gastoFijoMes)} sub="Vivienda, familia, suministros…" />
         <Stat label="Variables" value={eur(r.gastoVariableMes)} sub="Donde más margen hay" />
-        <Stat label="Recorte objetivo" value={eur(ahorroObjetivos)} sub={ahorroObjetivos ? `${eur(fvAnualidad(ahorroObjetivos * 12, a.rentBase / 100, anos))} a los ${a.edadJubilacion}` : 'Fija objetivos en cada gasto'} tone={ahorroObjetivos ? 'good' : undefined} />
+        <Stat label="Ahorro / mes" value={eur(a.objetivoAhorro)} sub="Tu objetivo, en Ajustes" tone="good" />
       </div>
 
       {r.porCategoria.length > 0 && (

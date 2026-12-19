@@ -34,6 +34,8 @@ interface Regla {
   /** Gasto de la web al que corresponde (por id). */
   gastoId?: string
   aviso?: string
+  /** Gasto fijo (alquiler, pensión, suministros): no cuenta en el presupuesto para vivir. */
+  fijo?: boolean
 }
 
 /** El orden importa: gana la primera regla que encaja. */
@@ -42,11 +44,11 @@ const REGLAS: Regla[] = [
   { grupo: 'Traspasos propios', categoria: 'Otros', tipo: 'interno', re: /cuenta remunerada|savings ?vault|vault topup|hucha|pocket|alejandro gonz[aá]lez|closing transaction|savingsaccount migration|^recarga$|recarga con open banking|una recarga de apple pay/i },
   { grupo: 'Inversión', categoria: 'Otros', tipo: 'ahorro', re: /renta 4|indexa|myinvestor|cuenta de inversi[oó]n|trade republic|\bxtb\b|revolut digital assets/i },
   // Vivienda y familia
-  { grupo: 'Alquiler', categoria: 'Vivienda', re: /candelaria|alquiler/i, gastoId: 'alquiler' },
-  { grupo: 'Pensión y gastos de Alma', categoria: 'Familia', re: /sara esther|alma gonz[aá]lez|2care4kids/i, gastoId: 'pension-alma' },
-  { grupo: 'Suministros y comunidad', categoria: 'Suministros', re: /iberdrola|endesa|naturgy|orange|movistar|vodafone|digi |comunidad prop/i },
+  { grupo: 'Alquiler', categoria: 'Vivienda', re: /candelaria|alquiler/i, gastoId: 'alquiler', fijo: true },
+  { grupo: 'Pensión y gastos de Alma', categoria: 'Familia', re: /sara esther|alma gonz[aá]lez|2care4kids/i, gastoId: 'pension-alma', fijo: true },
+  { grupo: 'Suministros y comunidad', categoria: 'Suministros', re: /iberdrola|endesa|naturgy|orange|movistar|vodafone|digi |comunidad prop/i, fijo: true },
   // Comida
-  { grupo: 'Supermercado y Wetaca', categoria: 'Comida', re: /lidl|alcampo|mercadona|ahorra ?mas|aldi|carrefour|supercor|hipercor|eroski|\bdia\b|^alimentacion|carnes mor|mercado san|bazar mei|ecolac|wetaca/i, disc: true, recorte: 0.15, gastoId: 'super' },
+  { grupo: 'Supermercado', categoria: 'Comida', re: /lidl|alcampo|mercadona|ahorra ?mas|aldi|carrefour|supercor|hipercor|eroski|\bdia\b|^alimentacion|carnes mor|mercado san|bazar mei|ecolac|wetaca/i, disc: true, recorte: 0.15, gastoId: 'super' },
   { grupo: 'Suplementos', categoria: 'Salud y deporte', re: /prozis|io\.?genix|vitalfuel|evotech|myprotein|hsn|calmova|neurokalm|restfulness|aquapure|nuvelis|elexirium|revoray|borea nova|airbreazy/i, disc: true, recorte: 0.8, gastoId: 'deporte', aviso: 'Compras de impulso: casi todas llegan por anuncios.' },
   { grupo: 'Comida a domicilio', categoria: 'Comida', re: /uber eats|glovo|just ?eat|deliveroo/i, disc: true, recorte: 0.8, gastoId: 'fuera' },
   // Transporte
@@ -65,11 +67,13 @@ const REGLAS: Regla[] = [
   { grupo: 'Música y DJ', categoria: 'Suscripciones', re: /tidal|beatport|soundcloud|mixcloud|alphatheta|cleverbridge|virtualdj|ppg digital|bimotordj|thomann|spotify/i, disc: true, recorte: 0.5, gastoId: 'streaming', aviso: 'Varias plataformas de música a la vez: quédate con una.' },
   { grupo: 'Streaming y apps', categoria: 'Suscripciones', re: /netflix|dazn|hbo|disney|^apple$|apple\.com|icloud|tarifa del plan|lookiero|linkedin|brave|lemsqzy|lockit/i, disc: true, recorte: 0.4, gastoId: 'streaming' },
   { grupo: 'IA, dominios y servidores', categoria: 'Suscripciones', re: /claude|anthropic|openai|perplexity|namecheap|hetzner|paddle|meta platforms|leakradar|oddspapi|21st|cursor|github|vercel|dreamina|pipo|深度求索|deepseek|kimi|information system audit/i, disc: true, recorte: 0.3, gastoId: 'ia-apps', aviso: 'Si es para tus proyectos o el trabajo, que lo pague la empresa.' },
-  { grupo: 'Electrónica', categoria: 'Otros', re: /fnac|mediamarkt|apple store|insta360|pccomponentes/i, disc: true, recorte: 0.7 },
-  { grupo: 'Ropa', categoria: 'Otros', re: /zalando|mango|sfera|h&m|zara|pull|oscar|overlap|suzushii|bershka|primark/i, disc: true, recorte: 0.5, gastoId: 'otros' },
+  { grupo: 'Electrónica', categoria: 'Otros', re: /fnac|mediamarkt|apple store|insta360|pc ?componentes|cecotec|the pov pro/i, disc: true, recorte: 0.7 },
+  { grupo: 'Ropa', categoria: 'Otros', re: /zalando|mango|sfera|h&m|zara|pull|oscar|overlap|suzushii|bershka|primark|kiabi|lefties/i, disc: true, recorte: 0.5, gastoId: 'otros' },
   { grupo: 'Salud y farmacia', categoria: 'Otros', re: /farmacia|farm[aá]cia|fcia|opticas|mediquo/i, gastoId: 'otros' },
   { grupo: 'Pagos aplazados', categoria: 'Otros', re: /aplazame|klarna|sequra|pagantis/i, disc: true, recorte: 1, aviso: 'Comprar a plazos lo que no puedes pagar al contado es señal de exceso.' },
   { grupo: 'Efectivo', categoria: 'Otros', re: /retirada de efectivo|cajero|atm /i, disc: true, recorte: 0.5, gastoId: 'efectivo', aviso: 'El efectivo no deja rastro: apunta en qué se va.' },
+  // Pagos a PayPal desde Revolut (cargo o transferencia): sin detalle salvo que importes el informe de PayPal.
+  { grupo: 'PayPal (sin detalle)', categoria: 'Otros', re: /paypal/i, disc: true, recorte: 0.5, gastoId: 'online' },
   { grupo: 'Bizums y transferencias a personas', categoria: 'Otros', re: /^bizum payment to|^to |^transferencia a/i },
 ]
 
@@ -81,7 +85,8 @@ export function reglaDe(grupo: string): Regla | undefined {
 
 function clasificar(desc: string, importe: number, fuente: Fuente, tipoOrigen = ''): Pick<Movimiento, 'tipo' | 'grupo' | 'categoria'> {
   if (/intereses|interest/i.test(tipoOrigen)) return { tipo: 'ingreso', grupo: 'Intereses', categoria: 'Otros' }
-  for (const r of REGLAS) if (r.re.test(desc)) return { tipo: r.tipo ?? (importe > 0 && r.grupo !== 'Efectivo' ? 'ingreso' : 'gasto'), grupo: r.grupo, categoria: r.categoria }
+  // A positive amount at a shop (disc rule) is a refund: it stays an expense and lowers that group's total.
+  for (const r of REGLAS) if (r.re.test(desc)) return { tipo: r.tipo ?? (importe > 0 && !r.disc ? 'ingreso' : 'gasto'), grupo: r.grupo, categoria: r.categoria }
   if (importe > 0) return { tipo: /reembolso|refund|disputa/i.test(tipoOrigen) ? 'gasto' : 'ingreso', grupo: /reembolso|refund|disputa/i.test(tipoOrigen) ? 'Reembolsos' : 'Ingresos', categoria: 'Otros' }
   if (fuente === 'revolut' && /paypal/i.test(desc)) return { tipo: 'gasto', grupo: 'PayPal (sin detalle)', categoria: 'Otros' }
   return { tipo: 'gasto', grupo: GRUPO_TARJETA.grupo, categoria: GRUPO_TARJETA.categoria }
@@ -412,4 +417,22 @@ export function mediasPorGasto(a: Analisis, gastos: Gasto[]): { gasto: Gasto; re
     m.set(g.gastoId, e)
   }
   return [...m.entries()].map(([id, v]) => ({ gasto: gastos.find((x) => x.id === id)!, ...v })).sort((x, y) => y.real - x.real)
+}
+
+export interface GastoMes {
+  /** Movimientos de gasto del mes. */
+  n: number
+  /** Gastado en variables (sin los fijos), descontando devoluciones. */
+  variable: number
+  grupos: { grupo: string; total: number }[]
+}
+
+/** Lo gastado en un mes (AAAA-MM) fuera de los gastos fijos, por grupo. */
+export function delMes(movs: Movimiento[], ym: string): GastoMes {
+  const l = efectivos(movs).filter((m) => m.tipo === 'gasto' && m.fecha.startsWith(ym))
+  const mapa = new Map<string, number>()
+  for (const m of l) if (!reglaDe(m.grupo)?.fijo) mapa.set(m.grupo, (mapa.get(m.grupo) ?? 0) - m.importe)
+  const grupos = [...mapa.entries()].map(([grupo, total]) => ({ grupo, total })).filter((g) => g.total > 0.5).sort((a, b) => b.total - a.total)
+  // Refunds without a matching shop rule still lower the total.
+  return { n: l.length, variable: Math.max(0, [...mapa.values()].reduce((s, v) => s + v, 0)), grupos }
 }

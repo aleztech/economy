@@ -8,40 +8,15 @@ type CampoNum = { [K in keyof TAjustes]: TAjustes[K] extends number ? K : never 
 
 const CAMPOS: { titulo: string; campos: { k: CampoNum; label: string; suf: string }[] }[] = [
   {
-    titulo: 'Tú',
-    campos: [
-      { k: 'edad', label: 'Edad', suf: 'años' },
-      { k: 'edadJubilacion', label: 'Edad de jubilación', suf: 'años' },
-      { k: 'tipoMarginal', label: 'Tipo marginal IRPF', suf: '%' },
-    ],
+    titulo: 'Objetivo',
+    campos: [{ k: 'objetivoAhorro', label: 'Ahorro al mes (cuenta remunerada)', suf: '€' }],
   },
   {
     titulo: 'Previsión',
     campos: [
-      { k: 'subidaSalario', label: 'Subida salarial anual', suf: '%' },
-      { k: 'inflacionGastos', label: 'Inflación de gastos', suf: '%' },
       { k: 'subidaAlquiler', label: 'Subida anual alquiler', suf: '%' },
       { k: 'mesSubidaAlquiler', label: 'Mes de subida alquiler', suf: '(1-12)' },
-      { k: 'anosPrevision', label: 'Años de previsión', suf: 'años' },
-    ],
-  },
-  {
-    titulo: 'Rentabilidad real anual (sin inflación)',
-    campos: [
-      { k: 'rentPes', label: 'Pesimista', suf: '%' },
-      { k: 'rentBase', label: 'Base', suf: '%' },
-      { k: 'rentOpt', label: 'Optimista', suf: '%' },
-      { k: 'tasaRetiro', label: 'Tasa de retirada', suf: '%' },
-    ],
-  },
-  {
-    titulo: 'Vivienda',
-    campos: [
-      { k: 'precioPiso', label: 'Precio piso objetivo', suf: '€' },
-      { k: 'gastosCompraPct', label: 'Gastos de compra', suf: '%' },
-      { k: 'colchonMeses', label: 'Colchón tras comprar', suf: 'meses' },
-      { k: 'gastosPropietarioMes', label: 'IBI + comunidad + seguro', suf: '€/mes' },
-      { k: 'mantenimientoPct', label: 'Mantenimiento anual', suf: '%' },
+      { k: 'inflacionGastos', label: 'Inflación de gastos', suf: '%' },
     ],
   },
 ]
