@@ -7,6 +7,7 @@ import type { Estado } from '../lib/types'
 import { eur, etiquetaMesLarga, sumarMeses } from '../lib/format'
 import { Badge, Button, Card, Field, NumberInput, Progress, Section, Select, Stat } from './ui'
 import Consejos from './Consejos'
+import YSi from './YSi'
 import type { Vista } from '../App'
 
 const signo = (n: number) => `${n >= 0 ? '+' : '−'}${eur(Math.abs(n))}`
@@ -24,7 +25,7 @@ export default function ObjetivoCasa({ casa, ir }: { casa: PlanCasa; ir: (v: Vis
     <>
       <Card className="relative overflow-hidden border-0 p-5 md:p-6" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 92%, black) 0%, color-mix(in srgb, var(--accent) 70%, var(--c-in)) 100%)' }}>
         <div className="flex flex-col gap-1 text-white">
-          <span className="text-[12px] font-medium tracking-wide text-white/75 uppercase">{llegas ? 'Llegas a la casa ahorrando cada mes' : 'Para llegar a la casa tienes que ahorrar cada mes'}</span>
+          <span className="text-[12px] font-medium tracking-wide text-white/75 uppercase">{llegas ? 'Con tus datos de hoy llegas a la casa ahorrando cada mes' : 'Con tus datos de hoy, para la casa tienes que ahorrar cada mes'}</span>
           <span className="num text-[38px] leading-none font-semibold tracking-tight md:text-[44px]">{eur(casa.ahorroNecesario)}</span>
           <span className="mt-1 text-[13.5px] text-white/90">
             {llegas ? 'Con tu presupuesto de ahora cubres todos los pagos, vendiendo fondos cuando haga falta.' : `Con tu presupuesto ahorras ${eur(casa.ahorroMes)}. Te faltan ${eur(faltaMes)} al mes.`}
@@ -36,6 +37,8 @@ export default function ObjetivoCasa({ casa, ir }: { casa: PlanCasa; ir: (v: Vis
           )}
         </div>
       </Card>
+
+      <YSi />
 
       <Section
         title="Cómo vas"

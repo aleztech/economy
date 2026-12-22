@@ -165,6 +165,22 @@ export interface Ajustes {
   objetivoAhorro: number
 }
 
+/** Escenario de la casa: se guarda, pero no cambia los datos reales. */
+export interface Supuestos {
+  /** Precio de la casa sin IVA. */
+  precio: number
+  hipotecaPct: number
+  plazo: number
+  /** Interés anual de la hipoteca, en %. */
+  tipo: number
+  /** Ahorro al mes con los precios de hoy. */
+  ahorro: number
+  /** Ingreso total de cada febrero (nómina + bonus), por año. */
+  febrero: Record<string, number>
+  venderBien: boolean
+  cancelarPrestamo: boolean
+}
+
 /** Saldos reales apuntados al cerrar un mes, para comparar con lo previsto. */
 export interface Cierre {
   /** AAAA-MM: saldos a final de ese mes. */
@@ -192,6 +208,7 @@ export interface Estado {
   movimientos?: import('./movimientos').Movimiento[]
   /** Cierres de mes apuntados, del más antiguo al más reciente. */
   cierres?: Cierre[]
+  supuestos?: Supuestos
   /** Consejos ya resueltos, por id: aplicados a los datos o descartados. */
   consejos?: Record<string, { estado: 'hecho' | 'descartado'; titulo: string }>
   /** Pasos del plan de acción marcados como hechos (por id). */

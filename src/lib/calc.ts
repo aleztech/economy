@@ -684,6 +684,11 @@ export interface PlanCasa {
   /** Lo que falta en el peor mes tras vender los fondos disponibles, y ese mes. */
   falta: number
   mesFalta: string
+  /** Lo que queda tras el último pago (cuenta + fondos sin vender); negativo si no llegas. */
+  sobraFinal: number
+  /** Mes con menos margen y cuánto queda en él. */
+  margenMinimo: number
+  mesMinimo: string
   /** Fondos y acciones que aún puedes vender, sin contar ventas ya apuntadas. */
   disponible: number
 }
@@ -699,7 +704,9 @@ export function planCasa(e: Estado): PlanCasa | null {
   const ventas = ventasActivos(e).filter((v) => v.activo.liquido)
   // A planned sale is already in the cash forecast: do not count the same money again.
   const fondosEn = (ym: string) => r.liquidoInvertido - ventas.filter((v) => v.fecha <= ym).reduce((s, v) => s + v.importe, 0)
-  const huecos = f.map((m) => Math.max(0, -m.efectivo - fondosEn(m.ym)))
+  const margenes = f.map((m) => m.efectivo + fondosEn(m.ym))
+  const huecos = margenes.map((m) => Math.max(0, -m))
+  const justo = margenes.reduce((x, m, k) => (m < margenes[x] ? k : x), 0)
   // Saving s more each month adds s·(k+1) by month k (interest ignored): the tightest month sets s.
   const extra = huecos.reduce((x, h, k) => Math.max(x, h / (k + 1)), 0)
   const peor = huecos.reduce((x, h, k) => (h > huecos[x] ? k : x), 0)
@@ -717,6 +724,9 @@ export function planCasa(e: Estado): PlanCasa | null {
     ahorroMaximo: r.ingresoRecurrente - r.gastoFijoMes - r.aportMes,
     falta: huecos[peor],
     mesFalta: f[peor].ym,
+    sobraFinal: margenes[margenes.length - 1],
+    margenMinimo: margenes[justo],
+    mesMinimo: f[justo].ym,
     disponible: fondosEn(f[f.length - 1].ym),
   }
 }
