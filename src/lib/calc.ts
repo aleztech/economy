@@ -1,4 +1,4 @@
-import type { Activo, Aportacion, Estado, Evento, Gasto, Categoria, Prestamo } from './types'
+import type { Activo, Aportacion, Cierre, Estado, Evento, Gasto, Categoria, Prestamo } from './types'
 import { sumarMeses } from './format'
 
 /** Si un gasto o ingreso con fechas de inicio y fin está vigente en el mes ym (AAAA-MM). */
@@ -243,6 +243,21 @@ function factorGasto(g: Gasto, e: Estado, ym: string, k: number): number {
   return (1 + pctAnual / 100) ** Math.max(0, y - base)
 }
 
+/** Value each linked sale takes out of its asset: the amount sold, never more than what is left of it. */
+function ventasActivos(e: Estado): { fecha: string; activo: Activo; importe: number }[] {
+  const queda = new Map(e.activos.map((x) => [x.id, x.valor]))
+  return e.eventos
+    .filter((ev) => ev.tipo === 'ingreso' && ev.activoId && ev.fecha >= e.ajustes.inicio)
+    .sort((x, y) => x.fecha.localeCompare(y.fecha))
+    .flatMap((ev) => {
+      const activo = e.activos.find((x) => x.id === ev.activoId)
+      if (!activo || activo.tipo === 'efectivo' || activo.tipo === 'bien') return []
+      const importe = Math.min(ev.importe, queda.get(activo.id) ?? 0)
+      queda.set(activo.id, (queda.get(activo.id) ?? 0) - importe)
+      return [{ fecha: ev.fecha, activo, importe }]
+    })
+}
+
 /** Flujo de caja mes a mes con subidas salariales, actualización de gastos e inversión. */
 export function flujo(e: Estado, meses = 24): MesFlujo[] {
   const r = resumir(e)
@@ -261,6 +276,7 @@ export function flujo(e: Estado, meses = 24): MesFlujo[] {
     const c = cuadroPrestamo(p)
     return { p, porMes: new Map(c.meses.map((m) => [m.ym, m])) }
   })
+  const ventas = ventasActivos(e)
   const out: MesFlujo[] = []
   let casa = 0
   for (let k = 0; k < meses; k++) {
@@ -322,13 +338,10 @@ export function flujo(e: Estado, meses = 24): MesFlujo[] {
         if (ev.casa) casa += ev.importe
       } else {
         ingresosExtra += ev.importe
-        if (ev.activoId) {
-          const act = e.activos.find((x) => x.id === ev.activoId)
-          if (act) invertido = Math.max(0, invertido - act.valor)
-        }
       }
       notas.push(`${ev.tipo === 'gasto' ? '−' : '+'} ${ev.nombre}`)
     }
+    for (const v of ventas) if (v.fecha === ym) invertido = Math.max(0, invertido - v.importe)
     // Las aportaciones a colchón/piso se quedan en liquidez; las de fondos y pensión salen hacia la inversión.
     const aportaciones = e.aportaciones.filter((x) => x.destino === 'fondos' || x.destino === 'pension').reduce((s, x) => s + aportEnMes(x, ym), 0)
     for (const x of e.aportaciones) if (x.frecuencia && x.frecuencia !== 'mensual' && aportEnMes(x, ym)) notas.push(`→ ${x.nombre}`)
@@ -649,53 +662,104 @@ export function alquilerVsCompra(e: Estado) {
 
 export interface PagoCasa {
   ev: Evento
-  /** Efectivo previsto al final de ese mes, ya pagado. */
+  pagado: boolean
+  /** Efectivo previsto al final de ese mes, ya pagado (negativo: lo que tiene que salir de los fondos). */
   despues: number
-  /** Lo que falta para cubrirlo sin quedarte en negativo. */
+  /** Lo que tienes que haber sacado de los fondos hasta ese mes. */
+  deFondos: number
+  /** Lo que falta aun vendiendo todos los fondos disponibles. */
   falta: number
 }
 
 export interface PlanCasa {
   pagos: PagoCasa[]
   total: number
-  /** Lo que ahorras cada mes de la nómina con tus gastos actuales (sin los extras). */
+  pagado: number
+  /** Lo que ahorras cada mes con tu presupuesto (sin bonus ni otros extras). */
   ahorroMes: number
-  /** Mayor hueco previsto (efectivo negativo) hasta el último pago; 0 si llegas a todo. */
+  /** Lo que tendrías que ahorrar cada mes desde ahora para llegar a todos los pagos, vendiendo los fondos disponibles. */
+  ahorroNecesario: number
+  /** Ahorro máximo posible de tus ingresos mensuales: gastando 0 € en vivir. */
+  ahorroMaximo: number
+  /** Lo que falta en el peor mes tras vender los fondos disponibles, y ese mes. */
   falta: number
-  /** Mes de ese hueco y meses desde hoy hasta él (incluido). */
   mesFalta: string
-  mesesHastaFalta: number
-  /** Primer mes en que te quedarías en negativo. */
-  primerNegativo: string | null
-  /** Efectivo mínimo previsto y su mes. */
-  minimo: number
-  mesMinimo: string
-  /** Fondos y acciones que se pueden vender. */
-  fondosLiquidos: number
+  /** Fondos y acciones que aún puedes vender, sin contar ventas ya apuntadas. */
+  disponible: number
 }
 
-/** Can you make every house payment? Cash month by month up to the last payment. */
+/** Can you make every house payment, and how much must you save each month to do it? */
 export function planCasa(e: Estado): PlanCasa | null {
   const a = e.ajustes
-  const evs = e.eventos.filter((x) => x.casa && x.tipo === 'gasto' && x.fecha >= a.inicio).sort((x, y) => x.fecha.localeCompare(y.fecha))
-  if (!evs.length) return null
-  const n = mesesEntre(a.inicio, evs[evs.length - 1].fecha) + 1
-  const f = flujo(e, n)
+  const evs = e.eventos.filter((x) => x.casa && x.tipo === 'gasto').sort((x, y) => x.fecha.localeCompare(y.fecha))
+  const pendientes = evs.filter((x) => x.fecha >= a.inicio)
+  if (!pendientes.length) return null
+  const f = flujo(e, mesesEntre(a.inicio, pendientes[pendientes.length - 1].fecha) + 1)
   const r = resumir(e)
-  const k = f.reduce((m, x, i) => (x.efectivo < f[m].efectivo ? i : m), 0)
+  const ventas = ventasActivos(e).filter((v) => v.activo.liquido)
+  // A planned sale is already in the cash forecast: do not count the same money again.
+  const fondosEn = (ym: string) => r.liquidoInvertido - ventas.filter((v) => v.fecha <= ym).reduce((s, v) => s + v.importe, 0)
+  const huecos = f.map((m) => Math.max(0, -m.efectivo - fondosEn(m.ym)))
+  // Saving s more each month adds s·(k+1) by month k (interest ignored): the tightest month sets s.
+  const extra = huecos.reduce((x, h, k) => Math.max(x, h / (k + 1)), 0)
+  const peor = huecos.reduce((x, h, k) => (h > huecos[x] ? k : x), 0)
+  const ahorroMes = r.ingresoRecurrente - r.gastoMes - r.aportMes
   return {
     pagos: evs.map((ev) => {
-      const m = f[mesesEntre(a.inicio, ev.fecha)]
-      return { ev, despues: m.efectivo, falta: Math.max(0, -m.efectivo) }
+      const k = mesesEntre(a.inicio, ev.fecha)
+      if (ev.fecha < a.inicio) return { ev, pagado: true, despues: 0, deFondos: 0, falta: 0 }
+      return { ev, pagado: false, despues: f[k].efectivo, deFondos: Math.max(0, -f[k].efectivo), falta: huecos[k] }
     }),
     total: evs.reduce((s, x) => s + x.importe, 0),
-    ahorroMes: r.ingresoRecurrente - r.gastoMes - r.aportMes,
-    falta: Math.max(0, -f[k].efectivo),
-    mesFalta: f[k].ym,
-    mesesHastaFalta: k + 1,
-    primerNegativo: f.find((x) => x.efectivo < 0)?.ym ?? null,
-    minimo: f[k].efectivo,
-    mesMinimo: f[k].ym,
-    fondosLiquidos: r.liquidoInvertido,
+    pagado: evs.filter((x) => x.fecha < a.inicio).reduce((s, x) => s + x.importe, 0),
+    ahorroMes,
+    ahorroNecesario: ahorroMes + extra,
+    ahorroMaximo: r.ingresoRecurrente - r.gastoFijoMes - r.aportMes,
+    falta: huecos[peor],
+    mesFalta: f[peor].ym,
+    disponible: fondosEn(f[f.length - 1].ym),
   }
+}
+
+/** Value an asset should show at the end of ym if only the planned sales had happened. */
+export function valorTrasVentas(e: Estado, x: Activo, ym: string): number {
+  return x.valor - ventasActivos(e).filter((v) => v.activo.id === x.id && v.fecha <= ym).reduce((s, v) => s + v.importe, 0)
+}
+
+/** Record the real balances at the end of ym and restart the forecast from the following month. */
+export function cerrarMes(e: Estado, ym: string, valores: Record<string, number>): Estado {
+  const a = e.ajustes
+  const n = Math.max(0, mesesEntre(a.inicio, ym) + 1)
+  const anterior = e.cierres?.find((c) => c.ym === ym)
+  const previsto = n > 0 ? flujo(e, n)[n - 1].efectivo : anterior?.previsto ?? null
+  const inicio = sumarMeses(a.inicio, n)
+  const y0 = Number(a.inicio.slice(0, 4))
+  const y1 = Number(inicio.slice(0, 4))
+  const centimos = (x: number) => Math.round(x * 100) / 100
+  const nuevo: Estado = {
+    ...e,
+    ajustes: { ...a, inicio },
+    activos: e.activos.map((x) => ({ ...x, valor: valores[x.id] ?? (x.tipo === 'bien' && !(x.desde && x.desde > a.inicio) ? valorBien(x, inicio, a.inicio) : x.valor) })),
+    // Raises already due by the new start month become the current amount, so moving the start does not undo them.
+    ingresos: y1 > y0 ? e.ingresos.map((i) => (i.crece ? { ...i, importe: centimos(i.importe * (1 + a.subidaSalario / 100) ** (y1 - y0)) } : i)) : e.ingresos,
+    gastos:
+      n === 0
+        ? e.gastos
+        : e.gastos.map((g) => {
+            const modo = g.indexa ?? (g.categoria === 'Vivienda' ? 'alquiler' : 'ipc')
+            if (modo === 'ninguna') return g
+            if (modo === 'alquiler') return { ...g, importe: centimos(g.importe * factorGasto(g, e, inicio, n)) }
+            return { ...g, anoBase: g.anoBase ?? y0 }
+          }),
+  }
+  const r = resumir(nuevo)
+  const cierre: Cierre = {
+    ym,
+    efectivo: r.efectivo,
+    previsto,
+    disponible: r.liquidoInvertido,
+    pension: nuevo.activos.filter((x) => x.tipo === 'pension').reduce((s, x) => s + x.valor, 0),
+    ahorroNecesario: planCasa(nuevo)?.ahorroNecesario ?? null,
+  }
+  return { ...nuevo, cierres: [...(e.cierres ?? []).filter((c) => c.ym !== ym), cierre].sort((x, y) => x.ym.localeCompare(y.ym)) }
 }

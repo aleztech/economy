@@ -4,9 +4,9 @@ import { useStore } from '../lib/store'
 import { resumir, mensualMedio, cuadroPrestamo, aportMensual, planCasa } from '../lib/calc'
 import { delMes } from '../lib/movimientos'
 import { eur, etiquetaMesLarga } from '../lib/format'
-import { Badge, Card, Progress, Section, Stat } from '../components/ui'
+import { Card, Progress, Section, Stat } from '../components/ui'
+import ObjetivoCasa from '../components/ObjetivoCasa'
 import type { Vista } from '../App'
-import type { PlanCasa } from '../lib/calc'
 
 /** Monthly budget: income − fixed expenses − savings goal = what is left to live on. */
 export default function Resumen({ ir }: { ir: (v: Vista) => void }) {
@@ -15,7 +15,8 @@ export default function Resumen({ ir }: { ir: (v: Vista) => void }) {
   const r = useMemo(() => resumir(estado), [estado])
   const casa = useMemo(() => planCasa(estado), [estado])
 
-  const objetivo = a.objetivoAhorro
+  // With house payments, the plan sets the target and living expenses are capped by the budget.
+  const objetivo = casa ? casa.ahorroMes : a.objetivoAhorro
   const ingresoMes = r.ingresoRecurrente
   const extrasAno = r.ingresoAnual - r.ingresoRecurrente * 12
   const disponible = ingresoMes - r.gastoFijoMes - r.aportMes - objetivo
@@ -57,7 +58,7 @@ export default function Resumen({ ir }: { ir: (v: Vista) => void }) {
 
   return (
     <div className="rise flex flex-col gap-8">
-      <Card className="relative overflow-hidden border-0 p-5 md:p-6" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 92%, black) 0%, color-mix(in srgb, var(--accent) 70%, var(--c-in)) 100%)' }}>
+      {casa ? <ObjetivoCasa casa={casa} ir={ir} /> : <Card className="relative overflow-hidden border-0 p-5 md:p-6" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 92%, black) 0%, color-mix(in srgb, var(--accent) 70%, var(--c-in)) 100%)' }}>
         <div className="flex flex-col gap-1 text-white">
           <span className="text-[12px] font-medium tracking-wide text-white/75 uppercase">Para vivir cada mes, ahorrando {eur(objetivo)}</span>
           <span className="num text-[38px] leading-none font-semibold tracking-tight md:text-[44px]">{eur(disponible)}</span>
@@ -67,16 +68,14 @@ export default function Resumen({ ir }: { ir: (v: Vista) => void }) {
               : `Comida y todo lo variable tiene que caber aquí. Presupuestado ${eur(presupuesto)} · ${margen >= 0 ? `margen ${eur(margen)}` : `te pasas ${eur(-margen)}`}.`}
           </span>
         </div>
-      </Card>
+      </Card>}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Ingresos / mes" value={eur(ingresoMes)} sub={extrasAno > 0 ? `+ ${eur(extrasAno)} de extras al año` : 'Nómina y otros mensuales'} />
         <Stat label="Gastos fijos / mes" value={eur(r.gastoFijoMes + r.aportMes)} sub={`${fijos.length + aportaciones.length} conceptos`} />
-        <Stat label="Ahorro / mes" value={eur(objetivo)} sub="A la cuenta remunerada" tone="good" />
-        <Stat label="Para vivir / mes" value={eur(disponible)} sub={`Presupuestado ${eur(presupuesto)}`} tone={disponible < 0 || margen < 0 ? 'bad' : undefined} />
+        <Stat label="Ahorro / mes" value={eur(objetivo)} sub={casa ? 'Con tu presupuesto de ahora' : 'A la cuenta remunerada'} tone="good" />
+        <Stat label="Para vivir / mes" value={eur(disponible)} sub={casa ? 'Tu presupuesto de ahora' : `Presupuestado ${eur(presupuesto)}`} tone={disponible < 0 || margen < -1 ? 'bad' : undefined} />
       </div>
-
-      {casa && <PagosCasa casa={casa} ir={ir} />}
 
       <Section title={`Este mes · ${etiquetaMesLarga(ym)}`} hint="Lo gastado en comida y variables según los extractos importados. Los fijos (alquiler, pensión, suministros) no cuentan aquí.">
         <Card className="flex flex-col gap-3 p-4 md:p-5">
@@ -146,7 +145,7 @@ export default function Resumen({ ir }: { ir: (v: Vista) => void }) {
         </Card>
       </Section>
 
-      <Section title="Presupuesto para vivir" hint={`Lo que te permites al mes en comida y variables. Tiene que caber en ${eur(disponible)}.`}>
+      <Section title="Presupuesto para vivir" hint={casa ? 'Lo que te permites al mes en comida y variables. Cada euro que gastes de más es un euro menos para la casa.' : `Lo que te permites al mes en comida y variables. Tiene que caber en ${eur(disponible)}.`}>
         <Card className="p-0">
           <ul className="divide-y divide-line">
             {variables.map((x) => (
@@ -156,67 +155,12 @@ export default function Resumen({ ir }: { ir: (v: Vista) => void }) {
               </li>
             ))}
             <li className="flex justify-between gap-3 bg-surface-2 px-4 py-2.5 text-[13.5px] font-semibold">
-              <span>Total · {margen >= 0 ? `margen ${eur(margen)}` : `te pasas ${eur(-margen)}`}</span>
+              <span>Total{casa ? '' : margen >= 0 ? ` · margen ${eur(margen)}` : ` · te pasas ${eur(-margen)}`}</span>
               <span className="num">{eur(presupuesto)}</span>
             </li>
           </ul>
         </Card>
       </Section>
     </div>
-  )
-}
-
-/** House payments: cash left after each one, the biggest gap and whether your funds cover it. */
-function PagosCasa({ casa, ir }: { casa: PlanCasa; ir: (v: Vista) => void }) {
-  const llegas = casa.falta === 0
-  const cubren = casa.falta <= casa.fondosLiquidos
-  // Each extra 100 €/month saved from now reduces the biggest gap by this much (interest ignored).
-  const por100 = 100 * casa.mesesHastaFalta
-  return (
-    <Section
-      title="Pagos de la casa"
-      hint="Con tu nómina, el bonus de febrero, la devolución de Hacienda de noviembre y tus gastos de ahora: lo que no gastas se queda en la cuenta. Los pagos se editan en Previsión → Extraordinarios."
-      action={
-        <button type="button" onClick={() => ir('prevision')} className="flex items-center gap-1 text-[13px] font-medium text-accent">
-          Editar <ArrowRight size={14} />
-        </button>
-      }
-    >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Stat label="Total a pagar" value={eur(casa.total)} sub={`${casa.pagos.length} pagos hasta ${etiquetaMesLarga(casa.pagos[casa.pagos.length - 1].ev.fecha)}`} />
-        <Stat
-          label={llegas ? 'Llegas a todos los pagos' : 'Te faltan'}
-          value={eur(llegas ? casa.minimo : casa.falta)}
-          sub={llegas ? `Margen mínimo, en ${etiquetaMesLarga(casa.mesMinimo)}` : `El peor momento: ${etiquetaMesLarga(casa.mesFalta)}. Primer mes en negativo: ${etiquetaMesLarga(casa.primerNegativo!)}.`}
-          tone={llegas ? 'good' : 'bad'}
-        />
-        <Stat
-          label={llegas ? 'Ahorro / mes' : 'Cómo cubrirlo'}
-          value={llegas ? eur(casa.ahorroMes) : cubren ? 'Vendiendo fondos' : 'No llegas'}
-          sub={
-            llegas
-              ? 'De la nómina, con tus gastos de ahora, más los extras'
-              : `${cubren ? `Tienes ${eur(casa.fondosLiquidos)} en fondos y acciones` : `Ni con tus ${eur(casa.fondosLiquidos)} en fondos y acciones`}. Cada 100 €/mes más de ahorro lo reduce en ${eur(por100)}.`
-          }
-          tone={llegas ? 'good' : cubren ? 'warn' : 'bad'}
-        />
-      </div>
-      <Card className="mt-3 p-0">
-        <ul className="divide-y divide-line">
-          {casa.pagos.map(({ ev, despues, falta }) => (
-            <li key={ev.id} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13.5px]">
-              <span className="min-w-0">
-                <span className="block truncate">{ev.nombre}</span>
-                <span className="block text-[12px] text-muted">{etiquetaMesLarga(ev.fecha)}</span>
-              </span>
-              <span className="flex shrink-0 flex-col items-end gap-1">
-                <span className="num">{eur(ev.importe)}</span>
-                {falta > 0 ? <Badge tone="bad">Faltan {eur(falta)} acumulado</Badge> : <Badge tone="good">Llegas · quedan {eur(despues)}</Badge>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
-    </Section>
   )
 }

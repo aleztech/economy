@@ -108,7 +108,7 @@ export interface Evento {
   /** AAAA-MM */
   fecha: string
   tipo: 'gasto' | 'ingreso'
-  /** Si el ingreso viene de liquidar un activo, se retira de patrimonio ese mes. */
+  /** Si el ingreso viene de vender (todo o parte de) un activo, lo vendido sale de la inversión ese mes. */
   activoId?: string
   /** Pago de la casa (cooperativa): sale de la cuenta pero sigue siendo patrimonio. */
   casa?: boolean
@@ -165,6 +165,20 @@ export interface Ajustes {
   objetivoAhorro: number
 }
 
+/** Saldos reales apuntados al cerrar un mes, para comparar con lo previsto. */
+export interface Cierre {
+  /** AAAA-MM: saldos a final de ese mes. */
+  ym: string
+  efectivo: number
+  /** Efectivo que preveía la app para ese mes; null en el saldo de partida. */
+  previsto: number | null
+  /** Fondos y acciones que se pueden vender. */
+  disponible: number
+  pension: number
+  /** Ahorro mensual necesario tras apuntar estos saldos. */
+  ahorroNecesario: number | null
+}
+
 export interface Estado {
   version: 1
   ingresos: Ingreso[]
@@ -176,6 +190,10 @@ export interface Estado {
   prestamos?: Prestamo[]
   /** Movimientos importados de extractos (solo en este navegador, cifrados). */
   movimientos?: import('./movimientos').Movimiento[]
+  /** Cierres de mes apuntados, del más antiguo al más reciente. */
+  cierres?: Cierre[]
+  /** Consejos ya resueltos, por id: aplicados a los datos o descartados. */
+  consejos?: Record<string, { estado: 'hecho' | 'descartado'; titulo: string }>
   /** Pasos del plan de acción marcados como hechos (por id). */
   accionesHechas?: string[]
   ajustes: Ajustes

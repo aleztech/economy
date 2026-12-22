@@ -4,7 +4,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, Ref
 import { Plus, Trash2 } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { cuadroPrestamo, flujo, porAnos, resumir } from '../lib/calc'
-import { CATEGORIAS, uid, type Aportacion, type Categoria, type Destino, type Evento, type Ingreso, type Prestamo } from '../lib/types'
+import { CATEGORIAS, uid, type Activo, type Aportacion, type Categoria, type Destino, type Evento, type Ingreso, type Prestamo } from '../lib/types'
 import { eur, eurCorto, etiquetaMes, etiquetaMesLarga, MESES_LARGOS, pct, sumarMeses } from '../lib/format'
 import { Button, Card, Field, Legend, NumberInput, Section, Segmented, Select, Stat, TextInput, Toggle, TooltipBox } from '../components/ui'
 
@@ -47,7 +47,7 @@ export default function Prevision() {
       {modo === 'anual' ? <VistaAnual anos={anos} /> : <VistaMensual f={f} umbral={r.gastoMes * 3} />}
 
       <Ingresos lista={estado.ingresos} onSet={(ingresos) => set((e) => ({ ...e, ingresos }))} />
-      <Eventos lista={estado.eventos} inicio={a.inicio} onSet={(eventos) => set((e) => ({ ...e, eventos }))} />
+      <Eventos lista={estado.eventos} activos={estado.activos} inicio={a.inicio} onSet={(eventos) => set((e) => ({ ...e, eventos }))} />
       <Prestamos lista={estado.prestamos ?? []} inicio={a.inicio} onSet={(prestamos) => set((e) => ({ ...e, prestamos }))} />
       <Aportaciones lista={estado.aportaciones} inicio={estado.ajustes.inicio} onSet={(aportaciones) => set((e) => ({ ...e, aportaciones }))} />
     </div>
@@ -368,13 +368,14 @@ function Aportaciones({ lista, inicio, onSet }: { lista: Aportacion[]; inicio: s
   )
 }
 
-function Eventos({ lista, inicio, onSet }: { lista: Evento[]; inicio: string; onSet: (l: Evento[]) => void }) {
+function Eventos({ lista, activos, inicio, onSet }: { lista: Evento[]; activos: Activo[]; inicio: string; onSet: (l: Evento[]) => void }) {
   const up = (id: string, p: Partial<Evento>) => onSet(lista.map((x) => (x.id === id ? { ...x, ...p } : x)))
+  const vendibles = activos.filter((x) => x.tipo !== 'efectivo' && x.tipo !== 'bien')
   const add = (tipo: Evento['tipo']) => onSet([...lista, { id: uid(), nombre: tipo === 'gasto' ? 'Gasto extraordinario' : 'Ingreso extraordinario', importe: 0, fecha: inicio, tipo }])
   return (
     <Section
       title="Extraordinarios"
-      hint="Gastos o ingresos puntuales en una fecha: coche, viaje, venta, retorno de una inversión…"
+      hint="Gastos o ingresos puntuales en una fecha. Si vendes un fondo, elige cuál en «Viene de vender» para no contarlo dos veces."
       action={
         <div className="flex gap-1.5">
           <Button variant="outline" className="h-9 px-3" onClick={() => add('gasto')}>
@@ -406,6 +407,18 @@ function Eventos({ lista, inicio, onSet }: { lista: Evento[]; inicio: string; on
               <Field label="Mes">
                 <TextInput id={`ef-${ev.id}`} type="month" value={ev.fecha} onChange={(e) => e.target.value && up(ev.id, { fecha: e.target.value })} />
               </Field>
+              {ev.tipo === 'ingreso' && vendibles.length > 0 && (
+                <Field label="Viene de vender" className="col-span-2">
+                  <Select id={`ea-${ev.id}`} value={ev.activoId ?? ''} onChange={(e) => up(ev.id, { activoId: e.target.value || undefined })}>
+                    <option value="">Nada (ingreso nuevo)</option>
+                    {vendibles.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.nombre}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
               {ev.tipo === 'gasto' && <Toggle checked={!!ev.casa} onChange={(v) => up(ev.id, { casa: v || undefined })} label="Pago de la casa" />}
             </Fila>
           ))}
