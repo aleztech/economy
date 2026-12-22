@@ -1,6 +1,6 @@
-import { planCasa } from './calc'
+import { cuadroPrestamo, pendienteAntesDe, planCasa } from './calc'
 import { eur } from './format'
-import { uid, type Estado } from './types'
+import { uid, type Activo, type Estado, type Prestamo } from './types'
 
 export interface Consejo {
   id: string
@@ -10,7 +10,33 @@ export interface Consejo {
   campo?: { label: string; inicial: number }
   /** € al mes que reduce lo que falta por ahorrar, con el valor inicial. Null: corrige un dato. */
   mejora: number | null
+  /** Consejo que se muestra aunque no reduzca lo que falta por ahorrar. */
+  etiqueta?: string
   aplicar: (e: Estado, valor: number) => Estado
+}
+
+export interface Garantia {
+  prestamo: Prestamo
+  activo: Activo
+  deuda: number
+  /** Mes en que la deuda baja hasta el valor actual de la cartera; null si ya la cubre. */
+  cubre: string | null
+}
+
+/** Investments pledged as collateral: the one whose provider is named in a loan marked as pledged. */
+export function garantias(e: Estado): Garantia[] {
+  return (e.prestamos ?? [])
+    .filter((p) => /pignorad/i.test(p.nombre))
+    .flatMap((prestamo) => {
+      const activo = e.activos.find((x) => {
+        const marca = x.nombre.match(/\(([^)]+)\)/)?.[1]
+        return x.tipo !== 'efectivo' && x.tipo !== 'bien' && !!marca && prestamo.nombre.toLowerCase().includes(marca.toLowerCase())
+      })
+      const deuda = pendienteAntesDe(prestamo, e.ajustes.inicio)
+      if (!activo || deuda < 1) return []
+      const cubre = activo.valor >= deuda ? null : cuadroPrestamo(prestamo).meses.find((m) => m.ym >= e.ajustes.inicio && m.pendiente <= activo.valor)?.ym ?? null
+      return [{ prestamo, activo, deuda, cubre }]
+    })
 }
 
 const faltaMes = (e: Estado) => {
@@ -24,12 +50,8 @@ export function consejosCasa(e: Estado): Consejo[] {
   const correcciones = new Set<string>()
   const falta = faltaMes(e)
 
-  for (const p of e.prestamos ?? []) {
-    if (!/pignorad/i.test(p.nombre)) continue
-    // The pledged investment is the one whose provider is named in the loan.
-    for (const x of e.activos.filter((x) => x.liquido && x.tipo !== 'efectivo' && x.tipo !== 'bien')) {
-      const marca = x.nombre.match(/\(([^)]+)\)/)?.[1]
-      if (!marca || !p.nombre.toLowerCase().includes(marca.toLowerCase())) continue
+  for (const { prestamo: p, activo: x, deuda } of garantias(e)) {
+    if (x.liquido) {
       const id = `pignorado-${x.id}`
       correcciones.add(id)
       l.push({
@@ -37,6 +59,25 @@ export function consejosCasa(e: Estado): Consejo[] {
         titulo: `No contar con ${x.nombre}`,
         detalle: `Garantiza un préstamo, así que no puedes venderlo libremente. Ahora suma ${eur(x.valor)} a lo que puedes vender.`,
         aplicar: (s) => ({ ...s, activos: s.activos.map((y) => (y.id === x.id ? { ...y, liquido: false } : y)) }),
+      })
+    } else if (x.valor >= deuda) {
+      l.push({
+        id: `cancelar-${p.id}`,
+        titulo: `Cancelar ${p.nombre}`,
+        detalle: `${x.nombre} vale ${eur(x.valor)} y debes ${eur(deuda)}: ya cubre la deuda. Resta impuestos y comisiones antes de decidir. Al darlo por hecho, salen el préstamo y la cartera, y lo que sobre va a tu cuenta.`,
+        campo: { label: 'Lo que te quedó en la cuenta', inicial: Math.round(x.valor - deuda) },
+        etiqueta: 'La cartera cubre la deuda',
+        aplicar: (s, v) => {
+          const cuenta = s.activos.find((y) => y.tipo === 'efectivo')
+          const activos = s.activos.filter((y) => y.id !== x.id)
+          return {
+            ...s,
+            prestamos: (s.prestamos ?? []).filter((y) => y.id !== p.id),
+            activos: cuenta
+              ? activos.map((y) => (y.id === cuenta.id ? { ...y, valor: Math.round((y.valor + v) * 100) / 100 } : y))
+              : [...activos, { id: uid(), nombre: 'Cuenta', valor: v, tipo: 'efectivo', liquido: true }],
+          }
+        },
       })
     }
   }
@@ -91,6 +132,6 @@ export function consejosCasa(e: Estado): Consejo[] {
   return l
     .filter((c) => !e.consejos?.[c.id])
     .map((c) => ({ ...c, mejora: correcciones.has(c.id) ? null : falta - faltaMes(c.aplicar(e, c.campo?.inicial ?? 0)) }))
-    .filter((c) => c.mejora == null || c.mejora >= 1)
+    .filter((c) => c.etiqueta || c.mejora == null || c.mejora >= 1)
     .sort((x, y) => (y.mejora ?? Infinity) - (x.mejora ?? Infinity))
 }

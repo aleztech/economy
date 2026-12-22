@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 import { ArrowRight, Check } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { cerrarMes, valorTrasVentas, type PlanCasa } from '../lib/calc'
+import { garantias } from '../lib/consejos'
 import type { Estado } from '../lib/types'
 import { eur, etiquetaMesLarga, sumarMeses } from '../lib/format'
-import { Badge, Button, Card, Field, NumberInput, Section, Select, Stat } from './ui'
+import { Badge, Button, Card, Field, NumberInput, Progress, Section, Select, Stat } from './ui'
 import Consejos from './Consejos'
 import type { Vista } from '../App'
 
@@ -18,6 +19,7 @@ export default function ObjetivoCasa({ casa, ir }: { casa: PlanCasa; ir: (v: Vis
   const llegas = casa.falta < 1
   const fueraDeNomina = casa.ahorroNecesario - casa.ahorroMaximo
   const cierres = estado.cierres ?? []
+  const pignoradas = useMemo(() => garantias(estado), [estado])
   return (
     <>
       <Card className="relative overflow-hidden border-0 p-5 md:p-6" style={{ background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 92%, black) 0%, color-mix(in srgb, var(--accent) 70%, var(--c-in)) 100%)' }}>
@@ -52,6 +54,21 @@ export default function ObjetivoCasa({ casa, ir }: { casa: PlanCasa; ir: (v: Vis
           <Stat label="Fondos que puedes vender" value={eur(casa.disponible)} sub="Antes de impuestos. La pensión no cuenta." />
           <Stat label={llegas ? 'Te falta' : 'Te falta en total'} value={eur(casa.falta)} sub={llegas ? 'Llegas a todos los pagos' : `En ${etiquetaMesLarga(casa.mesFalta)}, vendidos ya los fondos`} tone={llegas ? 'good' : 'bad'} />
         </div>
+        {pignoradas.map(({ prestamo, activo, deuda, cubre }) => {
+          const resto = activo.valor - deuda
+          return (
+            <Card key={prestamo.id} className="mt-3 flex flex-col gap-2 p-4 text-[13.5px]">
+              <div className="flex items-start justify-between gap-3">
+                <span className="font-medium">Cartera frente a préstamo</span>
+                <Badge tone={resto >= 0 ? 'good' : 'warn'}>{resto >= 0 ? `Cubre la deuda: sobran ${eur(resto)}` : `Faltan ${eur(-resto)}`}</Badge>
+              </div>
+              <Progress value={activo.valor} max={deuda} tone={resto >= 0 ? 'good' : 'warn'} />
+              <span className="text-[12.5px] text-muted">
+                {activo.nombre} vale {eur(activo.valor)} y debes {eur(deuda)}.{cubre && ` Aunque la cartera no suba, se igualan en ${etiquetaMesLarga(cubre)}.`} Sin contar impuestos ni comisiones.
+              </span>
+            </Card>
+          )
+        })}
         {cierres.length > 0 && (
           <Card className="mt-3 p-0">
             <ul className="divide-y divide-line">

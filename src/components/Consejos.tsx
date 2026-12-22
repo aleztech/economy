@@ -36,7 +36,7 @@ export default function Consejos() {
                   <span className="block font-medium">{c.titulo}</span>
                   <span className="block text-[12.5px] text-muted">{c.detalle}</span>
                 </span>
-                {c.mejora == null ? <Badge tone="warn">Corrige el plan</Badge> : <Badge tone="good">−{eur(c.mejora)}/mes</Badge>}
+                {c.etiqueta && !(c.mejora && c.mejora >= 1) ? <Badge tone="good">{c.etiqueta}</Badge> : c.mejora == null ? <Badge tone="warn">Corrige el plan</Badge> : <Badge tone="good">−{eur(c.mejora)}/mes</Badge>}
               </div>
               {activo === c.id && c.campo ? (
                 <Confirmar campo={c.campo} onOk={(v) => hecho(c, v)} onCancelar={() => setActivo(null)} />
